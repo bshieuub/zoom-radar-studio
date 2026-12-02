@@ -1,0 +1,20 @@
+{
+  "description": "Mau kho tri thuc doi chieu nen (Tang 3). Sao chep file nay thanh 'knowledge.json' va thay bang du lieu cuoc hop cua rieng ban. He thong CHI nap tung muc khi cuoc hoi thoai truc tiep nhac trung tu khoa.",
+  "modules": [
+    {
+      "id": "pricing_terms",
+      "keywords": ["báo giá", "chi phí", "thanh toán", "cọc", "ngân sách", "hợp đồng"],
+      "fact": "Quy định nội bộ về thanh toán (mẫu): Chỉ chấp nhận tạm ứng tối đa 30% trước nghiệm thu giai đoạn 1; mọi khoản phát sinh phải có phụ lục bằng văn bản."
+    },
+    {
+      "id": "sla_delivery",
+      "keywords": ["tiến độ", "bàn giao", "sla", "bảo hành", "vận hành", "nhân sự"],
+      "fact": "Tiêu chuẩn nghiệm thu (mẫu): Đối tác cần cam kết mốc bàn giao cụ thể theo tuần, danh sách nhân sự đầu mối cố định và điều khoản phạt chậm tiến độ."
+    },
+    {
+      "id": "data_security",
+      "keywords": ["dữ liệu", "bảo mật", "bản quyền", "sở hữu", "ip", "luật 91"],
+      "fact": "Nguyên tắc pháp lý & dữ liệu (mẫu): Dữ liệu khách hàng và học liệu phải minh bạch quyền sở hữu trí tuệ (IP) và tuân thủ Luật Bảo vệ dữ liệu cá nhân."
+    }
+  ]
+}

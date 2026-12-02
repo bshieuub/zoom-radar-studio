@@ -1,0 +1,11 @@
+# Core AI SDK (for fast Gemini API mode & Auto-Radar)
+google-genai>=1.0.0
+
+# Windows zero-setup system audio capture (WASAPI Loopback, no virtual cable needed)
+pyaudiowpatch>=0.2.12.6; sys_platform == "win32"
+
+# macOS / Linux audio capture (pair with BlackHole 2ch on macOS or PulseAudio Monitor on Linux)
+# pyaudio>=0.2.14; sys_platform != "win32"
+
+# Optional offline fallback transcription (uncomment if you want local CPU transcription without API/agy)
+# faster-whisper>=1.0.3

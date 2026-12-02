@@ -1,0 +1,32 @@
+# Secrets & personal configuration
+.env
+.env.*
+!.env.example
+app_settings.json
+knowledge.json
+
+# Live meeting recordings, transcripts, and rolling memory (NEVER commit!)
+sessions/
+chunks/
+*.wav
+*.mp3
+*.m4a
+live_transcript*.txt
+meeting_memory.json
+
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Build & packaging outputs
+build/
+dist/
+*.spec
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
