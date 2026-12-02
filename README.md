@@ -120,3 +120,13 @@ zoom-radar-studio/
 - **100% chạy cục bộ trên máy của bạn (`127.0.0.1`):** Ứng dụng không gửi dữ liệu lên bất kỳ server trung gian thứ ba nào ngoài API AI do chính bạn cấu hình (`agy` CLI hoặc `GEMINI_API_KEY` của bạn).
 - **Không lưu nhầm dữ liệu nhạy cảm lên Git:** Toàn bộ file `.env`, `app_settings.json`, `knowledge.json`, thư mục `sessions/` (chứa file `.wav`, `live_transcript.txt`, `meeting_memory.json`) đã được chặn trong `.gitignore`.
 - **Trách nhiệm sử dụng:** Hãy tuân thủ quy định bảo mật và sự đồng thuận của các bên tham gia cuộc họp khi ghi âm và chép lời.
+
+---
+
+## 7. Về tác giả
+
+**Minh Đỗ** là chuyên gia đào tạo AI Agent, AI thực thi và triển khai tự động hóa ứng dụng AI trong công việc, kinh doanh và vận hành doanh nghiệp.
+
+- **Cổng tri thức:** [congtrithuc.minhdo.co](https://congtrithuc.minhdo.co)
+- **Khóa học thực chiến:** [khoahoc.minhdo.co](https://khoahoc.minhdo.co)
+- **Facebook cá nhân:** [facebook.com/dotanminh](https://facebook.com/dotanminh)
