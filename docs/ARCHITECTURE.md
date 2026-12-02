@@ -7,13 +7,13 @@ Tài liệu này mô tả chi tiết luồng dữ liệu, kiến trúc bộ nh�
 ## 1. Sơ đồ Luồng Dữ Liệu Tổng Thể
 
 ```text
-[Loa máy tính: Zoom / Meet / Teams / YouTube]
+[Nguồn âm thanh: Loa Zoom (WASAPI Loopback) | Micro Laptop (Offline) | Loa + Micro (Hybrid)]
           │
-          ▼  (Windows WASAPI Loopback via pyaudiowpatch / macOS BlackHole)
-  _capture_device_loop()  ──►  Tinh RMS realtime ──► SSE "level" (VU Meter)
+          ▼  (Non-blocking stream_callback via pyaudiowpatch / pyaudio)
+  _open_single_stream_unlocked() ──► Tính RMS realtime ──► SSE "level" (VU Meter)
           │
-          ▼  _chunk_scheduler_loop() (Cat doan thong minh theo khoang lang)
-  pcm16_to_16k_mono_wav()  (Thuan Python array PCM16, tuong thich Python 3.14)
+          ▼  _chunk_scheduler_loop() (Cắt đoạn thông minh + Auto-Gain cho Micro + Mix Hybrid)
+  pcm16_to_16k_mono_samples() / mix_pcm16_samples() (Thuần Python array PCM16, Python 3.10-3.14)
           │
           ▼  task_q -> _worker_loop()
   [Audio STT Engine]
@@ -61,10 +61,11 @@ agy --input-format stream-json --output-format stream-json \
 | :--- | :---: | :--- |
 | `/` | `GET` | Trả về `index.html` kèm header `Cache-Control: no-store`. |
 | `/events` | `GET` | Luồng Server-Sent Events (SSE): `segment`, `radar_card`, `memory`, `radar_status`, `level`, `status`, `agy_status`, `session_reset`. |
-| `/api/state` | `GET` | Trạng thái đầy đủ (cấu hình, danh sách loa, transcript, radar cards, Sổ Ký Ức, tình trạng `agy` và `GEMINI_API_KEY`). |
+| `/api/state` | `GET` | Trạng thái đầy đủ (chế độ âm thanh `audio_mode`, danh sách `speaker_devices` và `mic_devices`, transcript, radar cards, Sổ Ký Ức, tình trạng `agy` và `GEMINI_API_KEY`). |
 | `/api/toggle` | `POST` | Tạm dừng hoặc tiếp tục ghi âm (`{"running": true/false}`). |
+| `/api/audio/refresh` | `POST` | Quét lại nóng toàn bộ thiết bị loa và micro (khi cắm/rút micro rời) và mở lại luồng thu. |
 | `/api/session/new` | `POST` | Đóng phiên cũ (vẫn giữ file trên đĩa) và tạo thư mục phiên mới sạch sẽ trong `sessions/`. |
-| `/api/settings` | `POST` | Cập nhật và lưu vĩnh viễn vào `app_settings.json` (`model`, `copilot_engine`, `speed`, `device`, `auto_radar`, `use_bg_context`, `custom_meeting_brief`, `glossary_terms`). |
+| `/api/settings` | `POST` | Cập nhật và lưu vĩnh viễn vào `app_settings.json` (`audio_mode`, `device`, `mic_device`, `mic_gain_boost`, `model`, `copilot_engine`, `speed`, `auto_radar`, `use_bg_context`, `custom_meeting_brief`, `glossary_terms`). |
 | `/api/radar/now` | `POST` | Kích hoạt quét thẻ Radar cấu trúc JSON ngay lập tức (`{"engine_mode": "fast" | "agy"}`). |
 | `/api/analyze` | `POST` | Chạy Tóm tắt toàn buổi (`mode: "all"`) hoặc Hỏi đáp tự do (`mode: "custom"`). |
 | `/api/memory/refresh` | `POST` | Ép nén lại Sổ Ký Ức toàn buổi ngay lập tức. |

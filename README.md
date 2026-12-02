@@ -1,6 +1,6 @@
-# Zoom Radar Studio (Minh Đỗ Course Edition v5.0)
+# Zoom Radar Studio (Minh Đỗ Course Edition v5.1)
 
-Ứng dụng Web App chạy cục bộ (Local-first) giúp **ghi âm trực tiếp âm thanh cuộc họp Zoom / Google Meet / Microsoft Teams / YouTube mà không cần bot tham gia phòng họp**, tự động chép lời tiếng Việt theo thời gian thực có tách giọng **`Nam` / `Nữ`**, đồng thời chạy **Live Meeting Radar 3 Tầng** để soi điểm hở logic, bắt mâu thuẫn xuyên suốt buổi họp và gợi ý 4-5 câu hỏi phản biện tức thì.
+Ứng dụng Web App chạy cục bộ (Local-first) hỗ trợ **cả họp trực tuyến (Zoom / Google Meet / Microsoft Teams / YouTube · 0 bot vào phòng) lẫn họp trực tiếp Offline (thu trực tiếp qua micro laptop hoặc micro rời)**, tự động chép lời tiếng Việt theo thời gian thực có tách giọng **`Nam` / `Nữ`**, đồng thời chạy **Live Meeting Radar 3 Tầng** để soi điểm hở logic, bắt mâu thuẫn xuyên suốt buổi họp và gợi ý 4-5 câu hỏi phản biện tức thì.
 
 > Dành cho học viên khóa học AI thực chiến của **Minh Đỗ**. Bạn có thể tự chạy trong 1 phút, hoặc **giao thẳng thư mục này cho bất kỳ AI Agent nào** (Antigravity, Claude Code, Cursor, Codex, Windsurf) để AI tự cài đặt, tùy biến thương hiệu và đóng gói giúp bạn.
 
@@ -8,7 +8,11 @@
 
 ## 1. Tính năng nổi bật
 
-- **Bắt tiếng trực tiếp từ loa máy tính (Zero Bot, Zero Conflict):** Sử dụng WASAPI Loopback trên Windows (không đụng micro Zoom của bạn, không hiện bot trong phòng họp) và hỗ trợ BlackHole / Loopback trên macOS, Linux.
+- **3 chế độ thu âm đổi 1 chạm ngay trên thanh bên (Online · Offline · Hybrid):**
+  - **Loa Zoom (`speaker`):** Bắt tiếng trực tiếp từ loa hệ thống qua WASAPI Loopback trên Windows (0 bot vào phòng, không đụng micro Zoom) và hỗ trợ BlackHole / Loopback trên macOS, Linux.
+  - **Micro laptop (`mic` · Họp Offline):** Thu trực tiếp từ micro tích hợp trên laptop (như Realtek Microphone Array) hoặc micro rời USB/Bluetooth để xử lý cuộc họp trực tiếp tại phòng họp, tích hợp **Auto-Gain tự khuếch đại giọng ngồi xa** giúp AI nghe rõ cả phòng.
+  - **Loa + Micro song song (`hybrid`):** Trộn đồng thời cả tiếng từ loa Zoom và micro tại chỗ vào chung một luồng biên bản (khuyên đeo tai nghe khi bật chế độ này để tránh vọng tiếng).
+  - Hỗ trợ nút **Quét lại thiết bị** khi cắm/rút micro giữa chừng mà không cần khởi động lại app.
 - **Chép lời tiếng Việt chuẩn + Tách giọng `Nam` / `Nữ`:** Hỗ trợ chạy trực tiếp bằng **model nền tảng Antigravity (`agy` CLI · Gemini 4 Hydrogen, không tốn API key ngoài)** hoặc **Gemini API (`GEMINI_API_KEY`)**, có phương án dự phòng Offline (`faster-whisper`).
 - **Live Meeting Radar 3 Tầng (không bị lệch mạch khi họp dài):**
   - **Tầng 1 (80%):** Luồng nói thực tế ~3 phút gần nhất.
@@ -96,8 +100,8 @@ Kết quả trả về JSON báo rõ trạng thái Python, nguồn loa Loopback 
 zoom-radar-studio/
 ├── README.md                  # Tài liệu chính cho học viên & hướng dẫn tổng quan
 ├── AGENTS.md                  # Playbook triển khai chuẩn cho mọi AI Agent thực thi tự động
-├── server.py                  # Backend Python (WASAPI Loopback, 3-Tier Radar, SSE, agy CLI bridge)
-├── index.html                 # Frontend độc lập 6 giao diện v5.0 (tự chứa, không cần Node build)
+├── server.py                  # Backend Python (WASAPI Loopback + Micro Offline + Hybrid, 3-Tier Radar, SSE, agy CLI)
+├── index.html                 # Frontend độc lập 6 giao diện v5.1 (tự chứa, không cần Node build)
 ├── requirements.txt           # Danh sách thư viện Python gọn nhẹ
 ├── .env.example               # File cấu hình môi trường mẫu
 ├── .gitignore                 # Bảo vệ tuyệt đối .env, sessions/, knowledge.json, file ghi âm

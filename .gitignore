@@ -24,6 +24,7 @@ env/
 # Build & packaging outputs
 build/
 dist/
+brag-output/
 *.spec
 *.log
 

@@ -61,6 +61,7 @@ def main():
         "agy_cli_path": find_agy(),
         "audio_backend": "none",
         "audio_devices": [],
+        "mic_devices": [],
         "port": port,
         "port_available": check_port(host, port),
         "has_knowledge_json": os.path.exists(os.path.join(root, "knowledge.json")),
@@ -77,9 +78,21 @@ def main():
     if platform.system() == "Windows":
         try:
             import pyaudiowpatch as pa
-            report["audio_backend"] = "pyaudiowpatch (WASAPI Loopback)"
+            report["audio_backend"] = "pyaudiowpatch (WASAPI Loopback + Microphone)"
             p = pa.PyAudio()
             report["audio_devices"] = [d["name"] for d in p.get_loopback_device_info_generator()]
+            wasapi_idx = None
+            for i in range(p.get_host_api_count()):
+                if "wasapi" in str(p.get_host_api_info_by_index(i).get("name", "")).lower():
+                    wasapi_idx = i
+                    break
+            mics = []
+            for idx in range(p.get_device_count()):
+                info = p.get_device_info_by_index(idx)
+                if int(info.get("maxInputChannels", 0)) > 0 and not info.get("isLoopbackDevice", False):
+                    if wasapi_idx is None or info.get("hostApi") == wasapi_idx:
+                        mics.append(info["name"])
+            report["mic_devices"] = mics
             p.terminate()
         except Exception as e:
             report["actions_needed"].append(f"Install Windows audio capture: pip install pyaudiowpatch ({e})")
@@ -88,15 +101,21 @@ def main():
             import pyaudio as pa
             report["audio_backend"] = "pyaudio (macOS/Linux)"
             p = pa.PyAudio()
-            devs = []
+            spks = []
+            mics = []
             for i in range(p.get_device_count()):
                 info = p.get_device_info_by_index(i)
                 if int(info.get("maxInputChannels", 0)) > 0:
-                    devs.append(info["name"])
-            report["audio_devices"] = devs
+                    name = info["name"]
+                    if any(k in name.lower() for k in ("blackhole", "loopback", "monitor", "soundflower", "stereo mix")):
+                        spks.append(name)
+                    else:
+                        mics.append(name)
+            report["audio_devices"] = spks
+            report["mic_devices"] = mics
             p.terminate()
-            if platform.system() == "Darwin" and not any("blackhole" in d.lower() or "loopback" in d.lower() for d in devs):
-                report["actions_needed"].append("macOS: Install BlackHole 2ch (brew install blackhole-2ch) and create a Multi-Output Device to capture Zoom speaker audio.")
+            if platform.system() == "Darwin" and not spks:
+                report["actions_needed"].append("macOS: Install BlackHole 2ch (brew install blackhole-2ch) and create a Multi-Output Device to capture Zoom speaker audio (offline microphone works out of the box).")
         except Exception as e:
             report["actions_needed"].append(f"Install PyAudio (brew install portaudio && pip install pyaudio): {e}")
 

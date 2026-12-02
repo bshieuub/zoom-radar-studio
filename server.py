@@ -150,15 +150,23 @@ def parse_hms_to_sec(ts: str) -> int:
         return 0
 
 
-def pcm16_to_16k_mono_wav(raw_bytes: bytes, src_rate: int, src_channels: int):
-    """Pure-Python PCM16 stereo->mono mix and downsample (Python 3.13/3.14 compatible, no audioop)."""
+def pcm16_to_16k_mono_samples(
+    raw_bytes: bytes,
+    src_rate: int,
+    src_channels: int,
+    normalize_mic: bool = False,
+):
+    """Pure-Python PCM16 stereo->mono mix and 16kHz downsample (no audioop dependency).
+    Returns (samples_array, pre_gain_rms). If normalize_mic is True and speech RMS is
+    detected, applies gentle capped auto-gain for distant voices in offline rooms.
+    """
     usable = len(raw_bytes) - (len(raw_bytes) % (2 * src_channels))
     if usable <= 0:
-        return b"", 0.0
+        return array.array("h"), 0.0
     samples = array.array("h")
     samples.frombytes(raw_bytes[:usable])
     if not samples:
-        return b"", 0.0
+        return array.array("h"), 0.0
 
     if src_channels == 1:
         mono = samples
@@ -168,8 +176,12 @@ def pcm16_to_16k_mono_wav(raw_bytes: bytes, src_rate: int, src_channels: int):
         mono = array.array("h", (samples[i] for i in range(0, len(samples), src_channels)))
 
     sq_sum = 0
+    peak = 0
     for v in mono:
         sq_sum += v * v
+        av = -v if v < 0 else v
+        if av > peak:
+            peak = av
     rms = math.sqrt(sq_sum / len(mono)) if mono else 0.0
 
     if src_rate != TARGET_RATE:
@@ -182,13 +194,63 @@ def pcm16_to_16k_mono_wav(raw_bytes: bytes, src_rate: int, src_channels: int):
     else:
         ds = mono
 
+    if normalize_mic and rms >= 35.0 and peak > 0:
+        target_rms = 2400.0
+        gain = min(4.0, max(1.0, target_rms / rms))
+        headroom_cap = 29000.0 / peak
+        gain = min(gain, headroom_cap)
+        if gain > 1.08:
+            ds = array.array(
+                "h",
+                (max(-32768, min(32767, int(v * gain))) for v in ds),
+            )
+
+    return ds, rms
+
+
+def samples_to_wav_bytes(samples: array.array) -> bytes:
+    if not samples:
+        return b""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(TARGET_RATE)
-        wf.writeframes(ds.tobytes())
-    return buf.getvalue(), rms
+        wf.writeframes(samples.tobytes())
+    return buf.getvalue()
+
+
+def mix_pcm16_samples(a: array.array, b: array.array) -> array.array:
+    """Safely mix two 16kHz mono PCM16 streams of similar duration with soft clamping."""
+    if not a:
+        return b
+    if not b:
+        return a
+    len_a, len_b = len(a), len(b)
+    n = max(len_a, len_b)
+    out = array.array("h", [0] * n)
+    common = min(len_a, len_b)
+    for i in range(common):
+        v = a[i] + b[i]
+        if v > 32767:
+            v = 32767
+        elif v < -32768:
+            v = -32768
+        out[i] = v
+    if len_a > common:
+        for i in range(common, len_a):
+            out[i] = a[i]
+    elif len_b > common:
+        for i in range(common, len_b):
+            out[i] = b[i]
+    return out
+
+
+def pcm16_to_16k_mono_wav(raw_bytes: bytes, src_rate: int, src_channels: int, normalize_mic: bool = False):
+    ds, rms = pcm16_to_16k_mono_samples(raw_bytes, src_rate, src_channels, normalize_mic=normalize_mic)
+    if not ds:
+        return b"", 0.0
+    return samples_to_wav_bytes(ds), rms
 
 
 def compute_rms_fast(raw_bytes: bytes, src_channels: int) -> float:
@@ -398,6 +460,10 @@ class RealtimeEngine:
         self.segments: list[dict] = []
         self.radar_cards: list[dict] = []
         self.devices: list[dict] = []
+        self.speaker_devices: list[dict] = []
+        self.mic_devices: list[dict] = []
+        self._raw_speaker_infos: list[dict] = []
+        self._raw_mic_infos: list[dict] = []
         self.running = True
         self.stop_event = threading.Event()
         self.knowledge_modules = load_knowledge_modules()
@@ -411,7 +477,10 @@ class RealtimeEngine:
 
         # Smart defaults based on what is installed on the user's machine
         has_agy = bool(find_agy_bin())
+        self.audio_mode = "speaker"  # speaker | mic | hybrid
         self.selected_device = "auto"
+        self.selected_mic = "auto"
+        self.mic_gain_boost = True
         self.model_name = "agy:gemini-4-hydrogen-low" if has_agy else "gemini-3-flash-preview"
         self.copilot_engine = "agy:gemini-4-hydrogen-low" if has_agy else "api:gemini-3-flash-preview"
         self.speed_preset = "agy_long" if has_agy else "balanced"
@@ -428,13 +497,16 @@ class RealtimeEngine:
         self.radar_seq = 0
         self.last_radar_seg_id = 0
         self.last_radar_mono = 0.0
-        self.active_device_name = "Dang do tim nguon am thanh..."
+        self.active_device_name = "Đang dò tìm nguồn âm thanh..."
+        self.active_device_kind = "speaker"
         self.task_q: queue.Queue = queue.Queue()
         self.gemini_client = self._init_gemini()
         self._whisper_model = None
         self._model_cooldown: dict[str, float] = {}
         self.chunk_map: dict = {}
         self.buf_lock = threading.Lock()
+        self.audio_lock = threading.Lock()
+        self.active_streams: list = []
         self.pa = None
 
         self.meeting_memory = self._empty_memory()
@@ -526,7 +598,12 @@ class RealtimeEngine:
         try:
             with open(SETTINGS_JSON, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
+            mode = str(cfg.get("audio_mode", self.audio_mode))
+            if mode in ("speaker", "mic", "hybrid"):
+                self.audio_mode = mode
             self.selected_device = cfg.get("selected_device", self.selected_device)
+            self.selected_mic = cfg.get("selected_mic", self.selected_mic)
+            self.mic_gain_boost = bool(cfg.get("mic_gain_boost", self.mic_gain_boost))
             self.model_name = cfg.get("model_name", self.model_name)
             self.copilot_engine = cfg.get("copilot_engine", self.copilot_engine)
             self.speed_preset = cfg.get("speed_preset", self.speed_preset)
@@ -542,7 +619,10 @@ class RealtimeEngine:
     def _save_settings(self):
         try:
             cfg = {
+                "audio_mode": self.audio_mode,
                 "selected_device": self.selected_device,
+                "selected_mic": self.selected_mic,
+                "mic_gain_boost": self.mic_gain_boost,
                 "model_name": self.model_name,
                 "copilot_engine": self.copilot_engine,
                 "speed_preset": self.speed_preset,
@@ -557,6 +637,22 @@ class RealtimeEngine:
                 json.dump(cfg, f, ensure_ascii=False, indent=2)
         except Exception as e:
             print(f"[WARN] Save settings failed: {e}", flush=True)
+
+    def _meeting_context_label(self) -> str:
+        if self.audio_mode == "mic":
+            return "cuộc họp trực tiếp (offline thu qua micro laptop)"
+        if self.audio_mode == "hybrid":
+            return "cuộc họp kết hợp trực tuyến và trực tiếp (loa hệ thống + micro laptop)"
+        return "cuộc họp trực tuyến (Zoom/Meet/Teams)"
+
+    def _listening_status_text(self) -> str:
+        if not self.running:
+            return "Đang tạm dừng"
+        if self.audio_mode == "mic":
+            return "Đang nghe từ micro laptop (Họp Offline)..."
+        if self.audio_mode == "hybrid":
+            return "Đang nghe song song Loa Zoom + Micro..."
+        return "Đang nghe âm thanh loa cuộc họp..."
 
     def _load_memory(self):
         if not os.path.exists(self.memory_json):
@@ -769,7 +865,7 @@ class RealtimeEngine:
             batch = substantive[i : i + batch_size]
             convo = "\n".join(f"[{s['start']}] {s['text']}" for s in batch)
             prompt = (
-                "Bạn là hệ thống nén bộ nhớ cuộc họp trực tuyến (Zoom/Meet/Teams). "
+                f"Bạn là hệ thống nén bộ nhớ cho {self._meeting_context_label()}. "
                 "Hãy cập nhật Sổ Ký Ức cuộc họp (JSON) bằng cách hợp nhất BỘ NHỚ CŨ và ĐOẠN HỘI THOẠI MỚI bên dưới.\n"
                 "YÊU CẦU:\n"
                 "- current_topic: 1 câu ngắn gọn mô tả chủ đề đang bàn ở cuối đoạn mới.\n"
@@ -819,7 +915,7 @@ class RealtimeEngine:
         brief_line = (
             f"Mục tiêu cuộc họp do người dùng đặt: {self.custom_meeting_brief.strip()}\n"
             if self.custom_meeting_brief.strip()
-            else "Bối cảnh: Người dùng đang tham gia họp trực tuyến (Zoom/Meet/Teams) cần soi điểm hở logic, mâu thuẫn phát biểu và gợi ý câu hỏi phản biện sắc bén ngay lập tức.\n"
+            else f"Bối cảnh: Người dùng đang tham gia {self._meeting_context_label()} cần soi điểm hở logic, mâu thuẫn phát biểu và gợi ý câu hỏi phản biện sắc bén ngay lập tức.\n"
         )
         bg_section = (
             f"\n=== TẦNG 3: KHO ĐỐI CHIẾU NỀN KHỚP TỪ KHÓA (5% - CHỈ DÙNG NẾU THẬT SỰ TRÙNG Ý ĐANG NÓI) ===\n{bg_block}\n"
@@ -828,7 +924,7 @@ class RealtimeEngine:
         )
 
         prompt = (
-            "Bạn là Radar Phản Biện Realtime cho người đang họp trực tuyến. "
+            f"Bạn là Radar Phản Biện Realtime cho người đang tham gia {self._meeting_context_label()}. "
             "KHÔNG gọi bất kỳ tool hay đọc file nào, chỉ phân tích từ dữ liệu dưới đây.\n"
             f"{brief_line}\n"
             "NGUYÊN TẮC SỐNG CÒN:\n"
@@ -987,9 +1083,14 @@ class RealtimeEngine:
 
     # ---------- TRANSCRIPTION ----------
     def _build_stt_glossary(self) -> str:
+        parts = []
+        if self.audio_mode == "mic":
+            parts.append(" Âm thanh thu từ micro phòng họp trực tiếp (offline), có thể có nhiều người ngồi gần hoặc xa máy tính, hãy chép rõ ràng từng lượt nói và bỏ qua tiếng ồn nền.")
+        elif self.audio_mode == "hybrid":
+            parts.append(" Âm thanh gộp cả loa cuộc họp và micro tại chỗ, hãy chép mạch lạc từng lượt nói theo đúng người nói.")
         if self.glossary_terms.strip():
-            return f" Giữ đúng các tên riêng / thuật ngữ chuyên ngành sau nếu nghe thấy: {self.glossary_terms.strip()}."
-        return ""
+            parts.append(f" Giữ đúng các tên riêng / thuật ngữ chuyên ngành sau nếu nghe thấy: {self.glossary_terms.strip()}.")
+        return "".join(parts)
 
     def _transcribe_agy(self, wav_path: str, agy_model: str):
         if self.agy_audio.model_slug != agy_model:
@@ -1107,51 +1208,259 @@ class RealtimeEngine:
                         f.flush()
                     print(line, flush=True)
                     self.broadcast("segment", seg)
-                self.broadcast("status", {"status": "Đang nghe âm thanh cuộc họp..." if self.running else "Đang tạm dừng"})
+                self.broadcast("status", {"status": self._listening_status_text()})
             except Exception as e:
                 print(f"[ERROR] Transcribe worker: {e}", flush=True)
                 self.broadcast("status", {"status": f"Lỗi xử lý: {str(e)[:80]}"})
             finally:
                 self.task_q.task_done()
 
-    def _capture_device_loop(self, pa, lb_info):
-        name = lb_info["name"]
-        rate = int(lb_info["defaultSampleRate"])
-        ch = max(1, int(lb_info["maxInputChannels"]))
+    def _stop_audio_streams_unlocked(self):
+        for st in self.active_streams:
+            try:
+                st.stop_stream()
+            except Exception:
+                pass
+            try:
+                st.close()
+            except Exception:
+                pass
+        self.active_streams = []
+        with self.buf_lock:
+            self.chunk_map.clear()
+
+    def _open_single_stream_unlocked(self, dev_info: dict, kind: str):
+        if self.pa is None or pyaudio is None:
+            return False
+        name = dev_info["name"]
+        rate = int(dev_info["defaultSampleRate"])
+        raw_ch = max(1, int(dev_info["maxInputChannels"]))
+        ch = min(2, raw_ch) if kind == "mic" else raw_ch
+        stream_key = f"{kind}::{name}"
         frames_per_buf = 1024
+
+        def _cb(in_data, frame_count, time_info, status):
+            if self.stop_event.is_set():
+                return (None, pyaudio.paComplete)
+            if self.running and in_data:
+                rms = compute_rms_fast(in_data, ch)
+                now = time.monotonic()
+                with self.buf_lock:
+                    info = self.chunk_map.get(stream_key)
+                    if info is not None:
+                        info["bufs"].append(in_data)
+                        info["last_rms"] = rms
+                        info["last_seen"] = now
+            return (None, pyaudio.paContinue)
+
+        with self.buf_lock:
+            self.chunk_map[stream_key] = {
+                "kind": kind,
+                "name": name,
+                "rate": rate,
+                "ch": ch,
+                "bufs": [],
+                "last_rms": 0.0,
+                "last_seen": 0.0,
+            }
+
         try:
-            stream = pa.open(
+            st = self.pa.open(
                 format=pyaudio.paInt16,
                 channels=ch,
                 rate=rate,
                 input=True,
-                input_device_index=lb_info["index"],
+                input_device_index=dev_info["index"],
                 frames_per_buffer=frames_per_buf,
+                stream_callback=_cb,
             )
+            st.start_stream()
+            self.active_streams.append(st)
+            tag = "MIC" if kind == "mic" else "LOA"
+            print(f"[AUDIO:{tag}] Da ket noi: {name} ({rate}Hz, {ch}ch)", flush=True)
+            return True
         except Exception as e:
-            print(f"[WARN] Cannot open audio device {name}: {e}", flush=True)
+            with self.buf_lock:
+                self.chunk_map.pop(stream_key, None)
+            print(f"[WARN] Cannot open {kind} device {name}: {e}", flush=True)
+            return False
+
+    def _discover_all_devices_unlocked(self, reinit_pa: bool = False):
+        if AUDIO_BACKEND == "none" or pyaudio is None:
+            print("[WARN] Chua cai pyaudiowpatch (Windows) hoac pyaudio (macOS/Linux). Giao dien van chay binh thuong.", flush=True)
+            self._raw_speaker_infos = []
+            self._raw_mic_infos = []
+            self.speaker_devices = []
+            self.mic_devices = []
+            self.devices = []
             return
 
-        print(f"[AUDIO] Da ket noi nguon am thanh: {name} ({rate}Hz, {ch}ch)", flush=True)
-        try:
-            while not self.stop_event.is_set():
-                data = stream.read(frames_per_buf, exception_on_overflow=False)
-                if not self.running:
-                    continue
-                rms = compute_rms_fast(data, ch)
-                with self.buf_lock:
-                    info = self.chunk_map[name]
-                    info["bufs"].append(data)
-                    info["last_rms"] = rms
-        except Exception as e:
-            if not self.stop_event.is_set():
-                print(f"[WARN] Stream ended for {name}: {e}", flush=True)
-        finally:
+        if reinit_pa and self.pa is not None:
             try:
-                stream.stop_stream()
-                stream.close()
+                self.pa.terminate()
             except Exception:
                 pass
+            self.pa = None
+
+        if self.pa is None:
+            self.pa = pyaudio.PyAudio()
+
+        speakers_raw = []
+        mics_raw = []
+
+        if AUDIO_BACKEND == "wasapi_loopback":
+            wasapi_idx = None
+            default_in_idx = -1
+            default_out_name = ""
+            try:
+                for i in range(self.pa.get_host_api_count()):
+                    api = self.pa.get_host_api_info_by_index(i)
+                    if "wasapi" in str(api.get("name", "")).lower():
+                        wasapi_idx = i
+                        default_in_idx = int(api.get("defaultInputDevice", -1))
+                        def_out_idx = int(api.get("defaultOutputDevice", -1))
+                        if def_out_idx >= 0:
+                            default_out_name = str(self.pa.get_device_info_by_index(def_out_idx).get("name", ""))
+                        break
+            except Exception:
+                pass
+
+            try:
+                for lb in self.pa.get_loopback_device_info_generator():
+                    item = dict(lb)
+                    item["kind"] = "speaker"
+                    item["is_default"] = bool(default_out_name and default_out_name in str(item.get("name", "")))
+                    speakers_raw.append(item)
+            except Exception as e:
+                print(f"[WARN] Loopback discovery error: {e}", flush=True)
+
+            try:
+                for idx in range(self.pa.get_device_count()):
+                    info = self.pa.get_device_info_by_index(idx)
+                    if int(info.get("maxInputChannels", 0)) <= 0:
+                        continue
+                    if info.get("isLoopbackDevice", False):
+                        continue
+                    if wasapi_idx is not None and info.get("hostApi") != wasapi_idx:
+                        continue
+                    item = dict(info)
+                    item["kind"] = "mic"
+                    item["is_default"] = idx == default_in_idx
+                    mics_raw.append(item)
+            except Exception as e:
+                print(f"[WARN] Microphone discovery error: {e}", flush=True)
+        else:
+            default_in_idx = -1
+            try:
+                default_in_idx = int(self.pa.get_default_input_device_info().get("index", -1))
+            except Exception:
+                pass
+            for idx in range(self.pa.get_device_count()):
+                info = self.pa.get_device_info_by_index(idx)
+                if int(info.get("maxInputChannels", 0)) <= 0:
+                    continue
+                item = dict(info)
+                name_low = str(item.get("name", "")).lower()
+                if any(k in name_low for k in ("blackhole", "loopback", "monitor", "soundflower", "stereo mix")):
+                    item["kind"] = "speaker"
+                    item["is_default"] = False
+                    speakers_raw.append(item)
+                else:
+                    item["kind"] = "mic"
+                    item["is_default"] = idx == default_in_idx
+                    mics_raw.append(item)
+
+        # Put default devices first so UI dropdown feels immediately intuitive
+        speakers_raw.sort(key=lambda d: (0 if d.get("is_default") else 1, d.get("name", "")))
+        mics_raw.sort(key=lambda d: (0 if d.get("is_default") else 1, d.get("name", "")))
+
+        self._raw_speaker_infos = speakers_raw
+        self._raw_mic_infos = mics_raw
+        self.speaker_devices = [
+            {
+                "name": d["name"],
+                "rate": int(d["defaultSampleRate"]),
+                "ch": int(d["maxInputChannels"]),
+                "kind": "speaker",
+                "is_default": bool(d.get("is_default")),
+            }
+            for d in speakers_raw
+        ]
+        self.mic_devices = [
+            {
+                "name": d["name"],
+                "rate": int(d["defaultSampleRate"]),
+                "ch": min(2, int(d["maxInputChannels"])),
+                "kind": "mic",
+                "is_default": bool(d.get("is_default")),
+            }
+            for d in mics_raw
+        ]
+        self.devices = self.speaker_devices + self.mic_devices
+
+    def _open_streams_for_current_mode_unlocked(self):
+        want_speaker = self.audio_mode in ("speaker", "hybrid")
+        want_mic = self.audio_mode in ("mic", "hybrid")
+        opened_speakers = 0
+        opened_mics = 0
+
+        if want_speaker:
+            targets = (
+                [d for d in self._raw_speaker_infos if d["name"] == self.selected_device]
+                if self.selected_device != "auto"
+                else list(self._raw_speaker_infos)
+            )
+            if not targets and self._raw_speaker_infos:
+                targets = list(self._raw_speaker_infos)
+            for dev in targets:
+                if self._open_single_stream_unlocked(dev, "speaker"):
+                    opened_speakers += 1
+
+        if want_mic:
+            targets = (
+                [d for d in self._raw_mic_infos if d["name"] == self.selected_mic]
+                if self.selected_mic != "auto"
+                else list(self._raw_mic_infos)
+            )
+            if not targets and self._raw_mic_infos:
+                targets = list(self._raw_mic_infos)
+            for dev in targets:
+                if self._open_single_stream_unlocked(dev, "mic"):
+                    opened_mics += 1
+
+        if self.audio_mode == "mic":
+            self.active_device_kind = "mic"
+            if opened_mics > 0:
+                if self.selected_mic != "auto":
+                    self.active_device_name = self.selected_mic
+                else:
+                    self.active_device_name = self.mic_devices[0]["name"] if self.mic_devices else "Micro"
+            else:
+                self.active_device_name = "Chưa thấy micro"
+        elif self.audio_mode == "hybrid":
+            self.active_device_kind = "hybrid"
+            self.active_device_name = "Loa + Micro"
+        else:
+            self.active_device_kind = "speaker"
+            if opened_speakers > 0:
+                if self.selected_device != "auto":
+                    self.active_device_name = self.selected_device
+                else:
+                    self.active_device_name = self.speaker_devices[0]["name"] if self.speaker_devices else "Loa"
+            else:
+                self.active_device_name = "Chưa thấy loa"
+
+        if self.audio_mode == "mic" and opened_mics == 0:
+            self.broadcast("status", {"status": "Không tìm thấy micro đầu vào. Hãy kiểm tra micro và bấm Quét lại thiết bị."})
+        else:
+            self.broadcast("status", {"status": self._listening_status_text()})
+
+    def restart_audio_capture(self, reinit_pa: bool = False):
+        with self.audio_lock:
+            self._stop_audio_streams_unlocked()
+            if reinit_pa or (not self._raw_speaker_infos and not self._raw_mic_infos):
+                self._discover_all_devices_unlocked(reinit_pa=reinit_pa)
+            self._open_streams_for_current_mode_unlocked()
 
     def _chunk_scheduler_loop(self):
         chunk_start_mono = time.monotonic()
@@ -1173,29 +1482,86 @@ class RealtimeEngine:
                 chunk_start_dt = datetime.now()
                 had_voice = False
                 if now_mono - last_level_emit > 0.25:
-                    self.broadcast("level", {"rms": 0, "pct": 0, "device": "Tạm dừng", "running": False})
+                    self.broadcast(
+                        "level",
+                        {
+                            "rms": 0,
+                            "pct": 0,
+                            "device": "Tạm dừng",
+                            "kind": self.audio_mode,
+                            "mode": self.audio_mode,
+                            "running": False,
+                        },
+                    )
                     last_level_emit = now_mono
                 continue
 
-            best_live_rms = 0.0
-            best_live_name = ""
+            best_spk_rms = 0.0
+            best_spk_name = ""
+            best_mic_rms = 0.0
+            best_mic_name = ""
             with self.buf_lock:
-                for name, info in self.chunk_map.items():
-                    if self.selected_device != "auto" and name != self.selected_device:
-                        continue
-                    if info["last_rms"] >= best_live_rms:
-                        best_live_rms = info["last_rms"]
-                        best_live_name = name
+                for info in self.chunk_map.values():
+                    # Decay stale VU if callback has not fired recently (e.g. silent loopback)
+                    live_rms = info["last_rms"] if (now_mono - info.get("last_seen", 0.0) <= 0.45) else 0.0
+                    kind = info["kind"]
+                    name = info["name"]
+                    if kind == "speaker":
+                        if self.selected_device != "auto" and name != self.selected_device:
+                            continue
+                        if live_rms >= best_spk_rms:
+                            best_spk_rms = live_rms
+                            best_spk_name = name
+                    elif kind == "mic":
+                        if self.selected_mic != "auto" and name != self.selected_mic:
+                            continue
+                        if live_rms >= best_mic_rms:
+                            best_mic_rms = live_rms
+                            best_mic_name = name
 
-            if best_live_rms > self.silence_rms_threshold:
+            if self.audio_mode == "mic":
+                best_live_rms = best_mic_rms
+                best_live_name = best_mic_name
+                active_kind = "mic"
+                voice_thresh = 65.0
+            elif self.audio_mode == "hybrid":
+                if best_mic_rms > best_spk_rms and best_mic_rms >= 65.0:
+                    best_live_rms = best_mic_rms
+                    best_live_name = best_mic_name
+                    active_kind = "mic"
+                else:
+                    best_live_rms = max(best_spk_rms, best_mic_rms)
+                    best_live_name = best_spk_name or best_mic_name
+                    active_kind = "hybrid"
+                voice_thresh = 70.0
+            else:
+                best_live_rms = best_spk_rms
+                best_live_name = best_spk_name
+                active_kind = "speaker"
+                voice_thresh = self.silence_rms_threshold
+
+            if best_live_rms > voice_thresh:
                 had_voice = True
                 last_voice_mono = now_mono
-                self.active_device_name = best_live_name
+                if best_live_name:
+                    self.active_device_name = best_live_name
+                    self.active_device_kind = active_kind
 
             if now_mono - last_level_emit >= 0.16:
-                pct = min(100, int((best_live_rms / 3200.0) * 100))
-                short_name = (self.active_device_name or "Auto")[:22]
-                self.broadcast("level", {"rms": round(best_live_rms, 1), "pct": pct, "device": short_name, "running": True})
+                scale = 2200.0 if self.audio_mode == "mic" else 3200.0
+                pct = min(100, int((best_live_rms / scale) * 100))
+                short_name = (self.active_device_name or "Tự động")[:22]
+                self.broadcast(
+                    "level",
+                    {
+                        "rms": round(best_live_rms, 1),
+                        "pct": pct,
+                        "device": short_name,
+                        "kind": self.active_device_kind,
+                        "mode": self.audio_mode,
+                        "running": True,
+                    },
+                )
                 last_level_emit = now_mono
 
             elapsed = now_mono - chunk_start_mono
@@ -1210,68 +1576,85 @@ class RealtimeEngine:
                 end_dt = datetime.now()
                 start_ts = chunk_start_dt.strftime("%H:%M:%S")
                 end_ts = end_dt.strftime("%H:%M:%S")
-                snapshots = {}
+                snapshots = []
                 with self.buf_lock:
-                    for name, info in self.chunk_map.items():
-                        snapshots[name] = (b"".join(info["bufs"]), info["rate"], info["ch"])
+                    for info in self.chunk_map.values():
+                        snapshots.append((info["kind"], info["name"], b"".join(info["bufs"]), info["rate"], info["ch"]))
                         info["bufs"] = []
 
                 chunk_start_mono = now_mono
                 chunk_start_dt = end_dt
                 had_voice = False
 
-                best_name = None
-                best_wav = b""
-                best_rms = -1.0
-                for name, (raw, rate, ch) in snapshots.items():
-                    if self.selected_device != "auto" and name != self.selected_device:
-                        continue
+                best_spk_samples = None
+                best_spk_label = ""
+                best_spk_chunk_rms = -1.0
+
+                best_mic_samples = None
+                best_mic_label = ""
+                best_mic_chunk_rms = -1.0
+
+                for kind, name, raw, rate, ch in snapshots:
                     if not raw:
                         continue
-                    wav_b, rms = pcm16_to_16k_mono_wav(raw, rate, ch)
-                    if rms > best_rms:
-                        best_rms = rms
-                        best_name = name
-                        best_wav = wav_b
+                    if kind == "speaker" and self.audio_mode in ("speaker", "hybrid"):
+                        if self.selected_device != "auto" and name != self.selected_device:
+                            continue
+                        ds, rms = pcm16_to_16k_mono_samples(raw, rate, ch, normalize_mic=False)
+                        if rms > best_spk_chunk_rms:
+                            best_spk_chunk_rms = rms
+                            best_spk_label = name
+                            best_spk_samples = ds
+                    elif kind == "mic" and self.audio_mode in ("mic", "hybrid"):
+                        if self.selected_mic != "auto" and name != self.selected_mic:
+                            continue
+                        ds, rms = pcm16_to_16k_mono_samples(raw, rate, ch, normalize_mic=self.mic_gain_boost)
+                        if rms > best_mic_chunk_rms:
+                            best_mic_chunk_rms = rms
+                            best_mic_label = name
+                            best_mic_samples = ds
 
-                if best_name and best_rms >= 30.0 and best_wav:
+                out_wav = b""
+                out_label = ""
+                out_rms = 0.0
+
+                if self.audio_mode == "speaker":
+                    if best_spk_samples and best_spk_chunk_rms >= 30.0:
+                        out_wav = samples_to_wav_bytes(best_spk_samples)
+                        out_label = best_spk_label
+                        out_rms = best_spk_chunk_rms
+                elif self.audio_mode == "mic":
+                    if best_mic_samples and best_mic_chunk_rms >= 35.0:
+                        out_wav = samples_to_wav_bytes(best_mic_samples)
+                        out_label = f"MIC · {best_mic_label}"
+                        out_rms = best_mic_chunk_rms
+                else:  # hybrid
+                    spk_ok = bool(best_spk_samples) and best_spk_chunk_rms >= 30.0
+                    mic_ok = bool(best_mic_samples) and best_mic_chunk_rms >= 45.0
+                    if spk_ok and mic_ok:
+                        mixed = mix_pcm16_samples(best_spk_samples, best_mic_samples)
+                        out_wav = samples_to_wav_bytes(mixed)
+                        out_label = "LOA+MIC"
+                        out_rms = max(best_spk_chunk_rms, best_mic_chunk_rms)
+                    elif spk_ok:
+                        out_wav = samples_to_wav_bytes(best_spk_samples)
+                        out_label = f"LOA · {best_spk_label}"
+                        out_rms = best_spk_chunk_rms
+                    elif mic_ok:
+                        out_wav = samples_to_wav_bytes(best_mic_samples)
+                        out_label = f"MIC · {best_mic_label}"
+                        out_rms = best_mic_chunk_rms
+
+                if out_label and out_wav:
                     with self.lock:
                         cdir = self.chunks_dir
                     wav_path = os.path.join(cdir, f"chunk_{end_dt.strftime('%H%M%S_%f')[:10]}.wav")
-                    self.task_q.put((start_ts, end_ts, best_name, best_wav, wav_path, best_rms))
-
-    def _discover_audio_devices(self):
-        if AUDIO_BACKEND == "none" or pyaudio is None:
-            print("[WARN] Chua cai pyaudiowpatch (Windows) hoac pyaudio (macOS/Linux). Giao dien van chay binh thuong.", flush=True)
-            return []
-        self.pa = pyaudio.PyAudio()
-        if AUDIO_BACKEND == "wasapi_loopback":
-            return list(self.pa.get_loopback_device_info_generator())
-        # macOS / Linux fallback: look for BlackHole, Loopback, Monitor, or default input
-        found = []
-        preferred = []
-        for idx in range(self.pa.get_device_count()):
-            info = self.pa.get_device_info_by_index(idx)
-            if int(info.get("maxInputChannels", 0)) <= 0:
-                continue
-            name_low = str(info.get("name", "")).lower()
-            if any(k in name_low for k in ("blackhole", "loopback", "monitor", "soundflower", "stereo mix")):
-                preferred.append(info)
-            else:
-                found.append(info)
-        return preferred or found[:2]
+                    self.task_q.put((start_ts, end_ts, out_label, out_wav, wav_path, out_rms))
 
     def start(self):
-        lbs = self._discover_audio_devices()
-        self.devices = [{"name": lb["name"], "rate": int(lb["defaultSampleRate"]), "ch": int(lb["maxInputChannels"])} for lb in lbs]
-        for lb in lbs:
-            self.chunk_map[lb["name"]] = {
-                "rate": int(lb["defaultSampleRate"]),
-                "ch": max(1, int(lb["maxInputChannels"])),
-                "bufs": [],
-                "last_rms": 0.0,
-            }
-            threading.Thread(target=self._capture_device_loop, args=(self.pa, lb), daemon=True).start()
+        with self.audio_lock:
+            self._discover_all_devices_unlocked(reinit_pa=False)
+            self._open_streams_for_current_mode_unlocked()
 
         threading.Thread(target=self._worker_loop, daemon=True).start()
         threading.Thread(target=self._chunk_scheduler_loop, daemon=True).start()
@@ -1284,6 +1667,14 @@ class RealtimeEngine:
 
     def shutdown(self):
         self.stop_event.set()
+        with self.audio_lock:
+            self._stop_audio_streams_unlocked()
+            if self.pa is not None:
+                try:
+                    self.pa.terminate()
+                except Exception:
+                    pass
+                self.pa = None
         self.agy_copilot.close()
         self.agy_audio.close()
 
@@ -1297,7 +1688,7 @@ class RealtimeEngine:
         bg_block = self._match_background_facts(live_convo)
 
         sys_ctx = (
-            "Bạn là Cố vấn Phản biện Chiến lược trực tuyến cho người dùng đang họp Zoom/Meet/Teams. "
+            f"Bạn là Cố vấn Phản biện Chiến lược trực tiếp cho người dùng đang tham gia {self._meeting_context_label()}. "
             "KHÔNG gọi bất kỳ công cụ hay đọc thêm file nào, trả lời trực tiếp ngay từ Sổ Ký Ức toàn buổi và đoạn thoại gần nhất bên dưới. "
             "BÁM SÁT diễn biến thực tế của buổi họp. "
             "QUY TẮC BẮT BUỘC: Trả lời tiếng Việt sắc bén, súc tích, dễ liếc mắt khi đang họp, TUYỆT ĐỐI KHÔNG dùng dấu em-dash."
@@ -1402,6 +1793,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 {
                     "running": ENGINE.running,
                     "audio_backend": AUDIO_BACKEND,
+                    "audio_mode": ENGINE.audio_mode,
                     "has_agy": bool(ENGINE.agy_copilot.agy_bin),
                     "has_gemini_key": ENGINE.gemini_client is not None,
                     "knowledge_count": len(ENGINE.knowledge_modules),
@@ -1415,9 +1807,13 @@ class AppHandler(BaseHTTPRequestHandler):
                     "agy_state": ENGINE.agy_copilot.state,
                     "agy_model": ENGINE.agy_copilot.model_slug,
                     "selected_device": ENGINE.selected_device,
+                    "selected_mic": ENGINE.selected_mic,
+                    "mic_gain_boost": ENGINE.mic_gain_boost,
                     "min_chunk_sec": ENGINE.min_chunk_sec,
                     "max_chunk_sec": ENGINE.max_chunk_sec,
                     "devices": ENGINE.devices,
+                    "speaker_devices": ENGINE.speaker_devices,
+                    "mic_devices": ENGINE.mic_devices,
                     "transcript_path": t_path,
                     "segments": segs,
                     "radar_cards": cards,
@@ -1484,8 +1880,23 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/toggle":
             ENGINE.running = bool(data.get("running", not ENGINE.running))
-            ENGINE.broadcast("status", {"status": "Đang nghe âm thanh cuộc họp..." if ENGINE.running else "Đang tạm dừng"})
+            ENGINE.broadcast("status", {"status": ENGINE._listening_status_text()})
             self._send_json({"running": ENGINE.running})
+            return
+
+        if parsed.path == "/api/audio/refresh":
+            ENGINE.restart_audio_capture(reinit_pa=True)
+            self._send_json(
+                {
+                    "ok": True,
+                    "audio_mode": ENGINE.audio_mode,
+                    "selected_device": ENGINE.selected_device,
+                    "selected_mic": ENGINE.selected_mic,
+                    "speaker_devices": ENGINE.speaker_devices,
+                    "mic_devices": ENGINE.mic_devices,
+                    "devices": ENGINE.devices,
+                }
+            )
             return
 
         if parsed.path == "/api/session/new":
@@ -1509,6 +1920,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 "api:gemini-3-flash-preview",
                 "api:gemini-2.5-flash",
             )
+            audio_changed = False
+            if "audio_mode" in data and data["audio_mode"] in ("speaker", "mic", "hybrid"):
+                if data["audio_mode"] != ENGINE.audio_mode:
+                    ENGINE.audio_mode = data["audio_mode"]
+                    audio_changed = True
             if "model" in data and data["model"] in allowed_models:
                 ENGINE.model_name = data["model"]
                 if ENGINE.model_name.startswith("agy:"):
@@ -1518,7 +1934,17 @@ class AppHandler(BaseHTTPRequestHandler):
                 if ENGINE.copilot_engine.startswith("agy:"):
                     ENGINE.agy_copilot.switch_model(ENGINE.copilot_engine.split(":", 1)[1], warmup=True)
             if "device" in data:
-                ENGINE.selected_device = str(data["device"])
+                new_dev = str(data["device"])
+                if new_dev != ENGINE.selected_device:
+                    ENGINE.selected_device = new_dev
+                    audio_changed = True
+            if "mic_device" in data:
+                new_mic = str(data["mic_device"])
+                if new_mic != ENGINE.selected_mic:
+                    ENGINE.selected_mic = new_mic
+                    audio_changed = True
+            if "mic_gain_boost" in data:
+                ENGINE.mic_gain_boost = bool(data["mic_gain_boost"])
             if "auto_radar" in data:
                 ENGINE.auto_radar = bool(data["auto_radar"])
                 ENGINE.broadcast("radar_status", {"text": "Auto-Radar: Bật" if ENGINE.auto_radar else "Auto-Radar: Tắt"})
@@ -1540,7 +1966,19 @@ class AppHandler(BaseHTTPRequestHandler):
                 elif sp == "agy_long":
                     ENGINE.min_chunk_sec, ENGINE.max_chunk_sec = 22.0, 30.0
             ENGINE._save_settings()
-            self._send_json({"ok": True, "model": ENGINE.model_name, "copilot_engine": ENGINE.copilot_engine})
+            if audio_changed:
+                ENGINE.restart_audio_capture(reinit_pa=False)
+            self._send_json(
+                {
+                    "ok": True,
+                    "audio_mode": ENGINE.audio_mode,
+                    "selected_device": ENGINE.selected_device,
+                    "selected_mic": ENGINE.selected_mic,
+                    "mic_gain_boost": ENGINE.mic_gain_boost,
+                    "model": ENGINE.model_name,
+                    "copilot_engine": ENGINE.copilot_engine,
+                }
+            )
             return
 
         if parsed.path == "/api/radar/now":
@@ -1600,7 +2038,7 @@ def main():
     ENGINE.start()
     server = QuietThreadingHTTPServer((HOST, PORT), AppHandler)
     print(f"[APP] Minh Do Zoom Radar Studio dang chay tai: http://{HOST}:{PORT}", flush=True)
-    print(f"[APP] OS: {platform.system()} | Audio backend: {AUDIO_BACKEND}", flush=True)
+    print(f"[APP] OS: {platform.system()} | Audio backend: {AUDIO_BACKEND} | Mode: {ENGINE.audio_mode} (Loa: {len(ENGINE.speaker_devices)}, Micro: {len(ENGINE.mic_devices)})", flush=True)
     print(f"[APP] Transcript phien nay: {ENGINE.transcript_txt}", flush=True)
     print(f"[APP] Audio STT: {ENGINE.model_name} | Copilot: {ENGINE.copilot_engine}", flush=True)
     try:

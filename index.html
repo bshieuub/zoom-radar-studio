@@ -209,29 +209,98 @@
       flex-direction: column;
       gap: 8px;
     }
+    .audio-mode-bar {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 0.85fr;
+      gap: 3px;
+      background: var(--sb-soft);
+      border: 1px solid var(--sb-cline);
+      border-radius: 9px;
+      padding: 2px;
+    }
+    .audio-mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--sb-muted);
+      font-family: var(--font-display);
+      font-size: 10.6px;
+      font-weight: 700;
+      padding: 5px 4px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .audio-mode-btn:hover { color: var(--sb-text); }
+    .audio-mode-btn.active {
+      background: var(--sb-card);
+      color: var(--sb-text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .audio-mode-btn.active.is-mic {
+      background: var(--sb-son);
+      color: var(--sb-son-ink);
+    }
+    .quick-mic-wrap {
+      display: none;
+      align-items: center;
+      gap: 5px;
+    }
+    .quick-mic-wrap.show { display: flex; }
+    .quick-mic-sel {
+      flex: 1;
+      min-width: 0;
+      background: var(--sb-bg);
+      border: 1px solid var(--sb-cline);
+      border-radius: 7px;
+      padding: 4px 7px;
+      font-family: var(--font-body);
+      font-size: 11px;
+      color: var(--sb-text);
+      outline: none;
+      text-overflow: ellipsis;
+    }
+    .quick-mic-sel:focus { border-color: var(--sb-son); }
     .sb-rec-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .sb-rec-status {
       display: flex;
       align-items: center;
       gap: 7px;
+      min-width: 0;
       font-family: var(--font-display);
-      font-size: 11.8px;
+      font-size: 11.6px;
       font-weight: 700;
       color: var(--sb-text);
+    }
+    .sb-rec-status span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .live-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
+      flex-shrink: 0;
       background: #C2410C;
       box-shadow: 0 0 0 0 rgba(194, 65, 12, 0.55);
       animation: pulseWarm 1.6s infinite;
+    }
+    .live-dot.mic-mode {
+      background: #0D9488;
+      box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.55);
+      animation: pulseMic 1.6s infinite;
     }
     .live-dot.paused { background: #9CA3AF; animation: none; box-shadow: none; }
     @keyframes pulseWarm {
       0% { box-shadow: 0 0 0 0 rgba(194, 65, 12, 0.5); }
       70% { box-shadow: 0 0 0 7px rgba(194, 65, 12, 0); }
       100% { box-shadow: 0 0 0 0 rgba(194, 65, 12, 0); }
+    }
+    @keyframes pulseMic {
+      0% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.5); }
+      70% { box-shadow: 0 0 0 7px rgba(13, 148, 136, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0); }
     }
     .sb-dur { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--sb-cyan-ink); }
     .vu-track { height: 5px; background: var(--sb-soft); border-radius: 999px; overflow: hidden; }
@@ -985,8 +1054,9 @@
     body.theme-swiss .spk-tag.nam { background: #0088E8; color: #FFFFFF; border-radius: 2px; }
     body.theme-swiss .spk-tag.nu { background: #111111; color: #FFFFFF; border-radius: 2px; }
     body.theme-swiss .turn-row.newest { background: #F0F9FF; border-radius: 0; }
-    body.theme-swiss .sb-seg-tabs, body.theme-swiss .sb-tab { border-radius: 2px; }
-    body.theme-swiss .sb-tab.active { background: #111111; color: #FFFFFF; }
+    body.theme-swiss .sb-seg-tabs, body.theme-swiss .sb-tab, body.theme-swiss .audio-mode-bar, body.theme-swiss .audio-mode-btn { border-radius: 2px; }
+    body.theme-swiss .sb-tab.active, body.theme-swiss .audio-mode-btn.active { background: #111111; color: #FFFFFF; }
+    body.theme-swiss .audio-mode-btn.active.is-mic { background: #0088E8; color: #FFFFFF; }
 
     /* ============================================================
        THEME 06: APPLE macOS SEQUOIA NATIVE (Frosted Glass & Squircle)
@@ -1122,7 +1192,7 @@
     body.theme-warroom .live-dot { background: #10B981; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
     body.theme-warroom .sb-sbadge.accent { background: rgba(244, 63, 94, 0.2); color: #FDA4AF; }
     body.theme-warroom .toast { background: #0EA5E9; color: #FFFFFF; }
-    body.theme-warroom .field select option { background: #0E1319; color: #E6EDF3; }
+    body.theme-warroom .field select option, body.theme-warroom .quick-mic-sel option { background: #0E1319; color: #E6EDF3; }
 
     @media (max-width: 1120px) {
       body.theme-warroom .sb-grid { grid-template-columns: 1fr 1.1fr; }
@@ -1144,7 +1214,7 @@
         <img class="sb-brand-logo logo-white" src="data:image/png;base64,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" alt="minhdo" />
         <div class="sb-brand-sub">
           <span>Zoom Radar Studio</span>
-          <span class="sb-ver">v5.0</span>
+          <span class="sb-ver">v5.1</span>
         </div>
       </div>
 
@@ -1196,7 +1266,7 @@
           <span class="sb-sitem-left">
             <span class="sb-schev">›</span>
             <svg class="sb-sico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span>Cài đặt (Model · Loa)</span>
+            <span>Cài đặt (Model · Loa · Mic)</span>
           </span>
         </button>
 
@@ -1226,6 +1296,16 @@
 
     <!-- Compact Live Audio Card -->
     <div class="sb-rec-box">
+      <div class="audio-mode-bar" role="group" aria-label="Chọn nguồn âm thanh">
+        <button class="audio-mode-btn active" data-amode="speaker" onclick="setAudioMode('speaker')" title="Thu tiếng từ loa hệ thống (Họp Zoom/Meet/Teams)">Loa Zoom</button>
+        <button class="audio-mode-btn" data-amode="mic" onclick="setAudioMode('mic')" title="Thu trực tiếp từ micro laptop (Họp Offline phòng họp)">Micro</button>
+        <button class="audio-mode-btn" data-amode="hybrid" onclick="setAudioMode('hybrid')" title="Thu song song cả Loa và Micro (nên dùng tai nghe)">Cả 2</button>
+      </div>
+      <div class="quick-mic-wrap" id="quickMicWrap">
+        <select class="quick-mic-sel" id="quickMicSel" onchange="onQuickMicChange()" title="Chọn nhanh micro laptop hoặc micro rời">
+          <option value="auto">Micro: Tự động (đang nói)</option>
+        </select>
+      </div>
       <div class="sb-rec-head">
         <div class="sb-rec-status">
           <span class="live-dot" id="liveDot"></span>
@@ -1394,11 +1474,41 @@
       </div>
 
       <div class="field">
-        <label for="selDevice">Nguồn loa bắt tiếng Zoom (WASAPI Loopback)</label>
+        <label for="selAudioMode">Chế độ nguồn âm thanh (Online / Offline)</label>
+        <select id="selAudioMode" onchange="setAudioMode(this.value)">
+          <option value="speaker">Loa hệ thống (Họp Zoom / Meet / Teams · 0 bot)</option>
+          <option value="mic">Micro laptop / Micro rời (Họp Offline tại phòng)</option>
+          <option value="hybrid">Loa + Micro song song (Ghi cả mình &amp; Zoom)</option>
+        </select>
+        <div id="hybridTip" style="display:none;font-size:11.5px;color:var(--sb-warn);margin-top:2px;">
+          Mẹo: Khi thu song song Loa + Micro, nên đeo tai nghe để tránh tiếng loa lọt ngược vào micro.
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="selDevice">Thiết bị loa bắt tiếng Zoom (WASAPI Loopback)</label>
         <select id="selDevice" onchange="updateSettings()">
           <option value="auto">Tự động bắt loa đang phát tiếng</option>
         </select>
       </div>
+
+      <div class="field">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <label for="selMicDevice">Thiết bị Micro đầu vào (Họp Offline)</label>
+          <button class="sb-link-btn" type="button" onclick="refreshAudioDevices()">Quét lại thiết bị</button>
+        </div>
+        <select id="selMicDevice" onchange="onSettingsMicChange()">
+          <option value="auto">Tự động (Bắt micro đang nói)</option>
+        </select>
+      </div>
+
+      <label class="toggle-card">
+        <div>
+          <div style="font-family:var(--font-display);font-weight:700;font-size:13px;">Tự khuếch đại micro phòng họp (Auto-Gain)</div>
+          <div style="font-size:11.5px;color:var(--sb-muted);">Tự nâng rõ giọng người ngồi xa laptop khi họp offline</div>
+        </div>
+        <input type="checkbox" id="chkMicBoost" checked onchange="updateSettings()" />
+      </label>
 
       <label class="toggle-card">
         <div>
@@ -1439,6 +1549,114 @@
     let allSegments = [];
     let isRunning = true;
     let spkFilter = 'all';
+    let currentAudioMode = 'speaker';
+
+    const AUDIO_MODE_LABELS = {
+      speaker: 'Loa hệ thống (Họp Zoom)',
+      mic: 'Micro laptop (Họp Offline)',
+      hybrid: 'Loa + Micro song song'
+    };
+
+    function emptyListeningText() {
+      if (currentAudioMode === 'mic') return 'Đang lắng nghe âm thanh từ micro laptop (Họp Offline)...';
+      if (currentAudioMode === 'hybrid') return 'Đang lắng nghe song song Loa Zoom + Micro laptop...';
+      return 'Đang lắng nghe âm thanh từ loa Zoom...';
+    }
+
+    function applyAudioModeUI(mode) {
+      currentAudioMode = (mode === 'mic' || mode === 'hybrid') ? mode : 'speaker';
+      document.querySelectorAll('.audio-mode-btn').forEach(btn => {
+        const m = btn.getAttribute('data-amode');
+        const active = m === currentAudioMode;
+        btn.classList.toggle('active', active);
+        btn.classList.toggle('is-mic', active && (currentAudioMode === 'mic' || currentAudioMode === 'hybrid'));
+      });
+      const sel = document.getElementById('selAudioMode');
+      if (sel) sel.value = currentAudioMode;
+      const quickWrap = document.getElementById('quickMicWrap');
+      if (quickWrap) quickWrap.classList.toggle('show', currentAudioMode === 'mic' || currentAudioMode === 'hybrid');
+      const tip = document.getElementById('hybridTip');
+      if (tip) tip.style.display = currentAudioMode === 'hybrid' ? 'block' : 'none';
+      const dot = document.getElementById('liveDot');
+      if (dot) dot.classList.toggle('mic-mode', currentAudioMode === 'mic');
+      const empty = document.getElementById('emptyState');
+      if (empty) empty.textContent = emptyListeningText();
+    }
+
+    function populateAudioSelects(st) {
+      const selDev = document.getElementById('selDevice');
+      const curSpk = st.selected_device || selDev.value || 'auto';
+      selDev.innerHTML = '<option value="auto">Tự động bắt loa đang phát tiếng</option>';
+      const spks = st.speaker_devices || (st.devices || []).filter(d => !d.kind || d.kind === 'speaker');
+      spks.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.name;
+        opt.textContent = d.name + (d.is_default ? ' (Mặc định)' : '');
+        selDev.appendChild(opt);
+      });
+      selDev.value = curSpk;
+      if (selDev.value !== curSpk) selDev.value = 'auto';
+
+      const selMic = document.getElementById('selMicDevice');
+      const quickMic = document.getElementById('quickMicSel');
+      const curMic = st.selected_mic || selMic.value || 'auto';
+      const mics = st.mic_devices || (st.devices || []).filter(d => d.kind === 'mic');
+
+      selMic.innerHTML = '<option value="auto">Tự động (Bắt micro đang nói)</option>';
+      quickMic.innerHTML = '<option value="auto">Micro: Tự động (đang nói)</option>';
+      mics.forEach(d => {
+        const label = d.name + (d.is_default ? ' (Mặc định)' : '');
+        const o1 = document.createElement('option');
+        o1.value = d.name;
+        o1.textContent = label;
+        selMic.appendChild(o1);
+
+        const o2 = document.createElement('option');
+        o2.value = d.name;
+        o2.textContent = 'Mic: ' + d.name;
+        quickMic.appendChild(o2);
+      });
+      selMic.value = curMic;
+      if (selMic.value !== curMic) selMic.value = 'auto';
+      quickMic.value = selMic.value;
+    }
+
+    async function setAudioMode(mode) {
+      applyAudioModeUI(mode);
+      await updateSettings(true);
+      showToast('Nguồn âm thanh: ' + (AUDIO_MODE_LABELS[currentAudioMode] || currentAudioMode));
+    }
+
+    async function onQuickMicChange() {
+      const val = document.getElementById('quickMicSel').value;
+      document.getElementById('selMicDevice').value = val;
+      await updateSettings(true);
+      showToast(val === 'auto' ? 'Micro: Tự động bắt mic đang nói' : ('Đã chọn micro: ' + val));
+    }
+
+    async function onSettingsMicChange() {
+      const val = document.getElementById('selMicDevice').value;
+      document.getElementById('quickMicSel').value = val;
+      await updateSettings();
+    }
+
+    async function refreshAudioDevices() {
+      showToast('Đang quét lại loa và micro trên máy...');
+      try {
+        const res = await fetch('/api/audio/refresh', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: '{}'
+        });
+        const j = await res.json();
+        if (j.ok) {
+          populateAudioSelects(j);
+          showToast('Đã quét: ' + (j.speaker_devices || []).length + ' loa, ' + (j.mic_devices || []).length + ' micro');
+        }
+      } catch (e) {
+        showToast('Lỗi quét lại thiết bị âm thanh');
+      }
+    }
 
     const THEME_NAMES = {
       cream: '01 · Minh Đỗ Signature Warm Cream',
@@ -1851,7 +2069,7 @@
       updateDurationLabel();
       box.innerHTML = '';
       if (!filtered.length) {
-        box.innerHTML = '<div class="empty-state">' + (q || spkFilter !== 'all' ? 'Không có đoạn nào khớp bộ lọc.' : 'Đang lắng nghe âm thanh từ loa Zoom...') + '</div>';
+        box.innerHTML = '<div class="empty-state" id="emptyState">' + (q || spkFilter !== 'all' ? 'Không có đoạn nào khớp bộ lọc.' : emptyListeningText()) + '</div>';
         return;
       }
       filtered.forEach((seg, idx) => box.appendChild(makeSegEl(seg, idx === filtered.length - 1)));
@@ -1895,7 +2113,7 @@
       });
       const j = await res.json();
       updateRunUI(j.running);
-      showToast(j.running ? 'Đã tiếp tục bắt tiếng Zoom' : 'Đã tạm dừng ghi');
+      showToast(j.running ? ('Đã tiếp tục thu: ' + (AUDIO_MODE_LABELS[currentAudioMode] || '')) : 'Đã tạm dừng ghi');
     }
 
     async function onAudioModelChange() {
@@ -1912,12 +2130,15 @@
       showToast('Đã lưu mục tiêu cuộc họp');
     }
 
-    async function updateSettings() {
+    async function updateSettings(silent) {
       const payload = {
+        audio_mode: currentAudioMode,
         speed: document.getElementById('selSpeed').value,
         model: document.getElementById('selModel').value,
         copilot_engine: document.getElementById('selCopilot').value,
         device: document.getElementById('selDevice').value,
+        mic_device: document.getElementById('selMicDevice').value,
+        mic_gain_boost: document.getElementById('chkMicBoost').checked,
         auto_radar: document.getElementById('chkAutoRadar').checked,
         use_bg_context: document.getElementById('chkBgContext').checked,
         custom_meeting_brief: document.getElementById('briefInput').value,
@@ -1928,7 +2149,7 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload)
       });
-      showToast('Đã lưu cài đặt');
+      if (!silent) showToast('Đã lưu cài đặt');
     }
 
     function copyOne(id) {
@@ -1960,19 +2181,14 @@
       document.getElementById('selCopilot').value = st.copilot_engine || 'agy:gemini-4-hydrogen-low';
       document.getElementById('chkAutoRadar').checked = st.auto_radar !== false;
       document.getElementById('chkBgContext').checked = st.use_bg_context !== false;
+      document.getElementById('chkMicBoost').checked = st.mic_gain_boost !== false;
       document.getElementById('briefInput').value = st.custom_meeting_brief || '';
       document.getElementById('glossaryInput').value = st.glossary_terms || '';
       setAgyBadge(st.agy_state, st.agy_model);
       document.getElementById('filePathInfo').textContent = 'Lưu tự động tại: ' + st.transcript_path;
 
-      const selDev = document.getElementById('selDevice');
-      (st.devices || []).forEach(d => {
-        const opt = document.createElement('option');
-        opt.value = d.name;
-        opt.textContent = d.name;
-        selDev.appendChild(opt);
-      });
-      if (st.selected_device) selDev.value = st.selected_device;
+      populateAudioSelects(st);
+      applyAudioModeUI(st.audio_mode || 'speaker');
 
       allSegments = st.segments || [];
       renderAll();
@@ -2004,7 +2220,12 @@
       es.addEventListener('level', e => {
         const lv = JSON.parse(e.data);
         document.getElementById('vuFill').style.width = Math.max(3, lv.pct) + '%';
-        document.getElementById('vuDev').textContent = lv.running ? ('Loa: ' + lv.device) : 'Đang tạm dừng';
+        if (!lv.running) {
+          document.getElementById('vuDev').textContent = 'Đang tạm dừng';
+          return;
+        }
+        const prefix = lv.mode === 'mic' ? 'Micro: ' : (lv.mode === 'hybrid' ? 'Loa+Mic: ' : 'Loa: ');
+        document.getElementById('vuDev').textContent = prefix + (lv.device || 'Tự động');
       });
       es.addEventListener('status', e => {
         document.getElementById('statusLine').textContent = JSON.parse(e.data).status;

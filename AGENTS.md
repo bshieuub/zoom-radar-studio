@@ -24,7 +24,7 @@ python scripts/doctor.py
 Parse the JSON output:
 - `python_ok`: Must be `true` (Python >= 3.10). If false, ask the user to install Python 3.11+ and add it to `PATH`.
 - `os`: `"Windows"`, `"Darwin"` (macOS), or `"Linux"`.
-- `has_google_genai_sdk`, `audio_backend`, `audio_devices`: Check whether dependencies are installed.
+- `has_google_genai_sdk`, `audio_backend`, `audio_devices`, `mic_devices`: Check whether dependencies, loopback speakers, and laptop microphones are detected.
 - `agy_cli_path`: Non-empty if Google Antigravity CLI (`agy`) is installed.
 - `has_gemini_api_key`: `true` if `GEMINI_API_KEY` is present in environment or `.env`.
 - `port_available`: Must be `true` for the target port (default `8765`).
@@ -36,7 +36,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
-- `pyaudiowpatch` installs automatically on Windows and provides zero-setup WASAPI Loopback capture (records Zoom/Meet/Teams speaker output without touching the user's microphone).
+- `pyaudiowpatch` installs automatically on Windows and provides zero-setup WASAPI capture for **both** system speakers (`speaker` mode for online Zoom/Meet/Teams with 0 bots) and laptop/USB microphones (`mic` mode for offline in-person meetings, or `hybrid` for speaker + mic simultaneously).
 
 **macOS:**
 ```bash
@@ -115,7 +115,7 @@ Deliver the generated `dist\ZoomRadarStudio\` folder (zipped). Remind recipients
 | :--- | :--- | :--- |
 | `429 RESOURCE_EXHAUSTED` on Gemini API | Free-tier daily/RPM quota reached on `GEMINI_API_KEY` | Switch Audio STT and Copilot to `agy:gemini-4-hydrogen-low` in Settings Drawer, or wait for cooldown (auto-handled for 180s). |
 | `404 NOT_FOUND` on older Gemini models | Model deprecated on user's API key | `server.py` automatically cools down 404 models for 24h and falls back through `gemini-3-flash-preview` -> `gemini-2.5-flash` -> `gemini-3.1-flash-lite` -> `gemini-3.5-flash-lite`. |
-| No audio devices / VU meter stays 0% | Wrong speaker device or missing loopback driver | Windows: select the active speaker in Settings -> `Nguồn loa bắt tiếng Zoom` (or leave `Tự động`). macOS: verify `BlackHole 2ch` Multi-Output Device is active. |
+| No audio devices / VU meter stays 0% | Wrong speaker/mic device or missing loopback driver | Switch between `Loa Zoom` (`speaker`), `Micro` (`mic` for offline meetings), or `Cả 2` (`hybrid`) directly in the sidebar audio card, or open Settings -> click `Quét lại thiết bị` (`POST /api/audio/refresh`) and pick the active speaker/microphone. macOS online mode requires `BlackHole 2ch`; offline mic mode works natively. |
 | `ModuleNotFoundError: No module named 'audioop'` | Python 3.13/3.14 removed stdlib `audioop` | Already solved natively in `server.py` using pure-Python `array.array("h")` PCM16 processing. |
 | Browser shows old UI after editing `index.html` | Stale browser cache | `server.py` sends `Cache-Control: no-store`; press `Ctrl+F5` to hard reload. |
 | Port `8765` already in use | Another instance running | Change `ZOOM_RADAR_PORT=8766` in `.env` or terminate the previous `python server.py` process. |
