@@ -1,23 +1,24 @@
 # Hướng Dẫn Cá Nhân Hóa Thương Hiệu & Kho Tri Thức
 
-Bạn có thể biến **Zoom Radar Studio** thành ứng dụng mang thương hiệu cá nhân hoặc công ty của riêng bạn trong 2 phút.
+Ứng dụng này được tùy biến thành trợ lý họp mang thương hiệu **Bs Hiếu - Ung bướu Buôn Ma Thuột**.
 
 ---
 
-## 1. Đổi Logo & Tên ứng dụng (Cách nhanh nhất: Giao cho AI)
+## 1. Logo & thương hiệu hiện tại
 
-1. Chép 2 file logo nền trong suốt (`.png`) của bạn vào thư mục `assets/`:
-   - `assets/my-logo-dark.png`: Logo chữ tối (dùng cho 5 giao diện nền sáng: Cream, Paper, Swiss, macOS, FT).
-   - `assets/my-logo-white.png`: Logo chữ sáng (dùng cho giao diện nền tối: War-Room).
-2. Mở AI Agent trong thư mục dự án và dán prompt sau:
+Ứng dụng dùng `assets/bs-hieu-oncology.svg` cho giao diện sáng, `assets/bs-hieu-oncology-white.svg` cho War-Room và `assets/bs-hieu-oncology-icon.svg` làm favicon. `server.py` chỉ phục vụ ba đường dẫn asset này; nếu thay tên tệp, cập nhật cả allowlist trong `do_GET`. Tiêu đề trình duyệt, tên hiển thị và logo nằm trong `index.html`.
 
-```text
-Hãy thay thế logo trong index.html bằng 2 file assets/my-logo-dark.png (cho nền sáng) và assets/my-logo-white.png (cho nền tối War-Room) dưới dạng Base64, đồng thời đổi tiêu đề trang và dòng chữ dưới logo thành "[TÊN THƯƠNG HIỆU CỦA BẠN]". Giữ nguyên toàn bộ 6 giao diện và chức năng hiện có.
-```
+Logo được thiết kế riêng cho **Bs Hiếu - Ung bướu Buôn Ma Thuột**, với biểu tượng chữ thập y tế và dải ruy-băng hồng.
+
+## 2. Chuẩn bị cuộc họp ung bướu
+
+Mở **Công cụ ung bướu → Chuẩn bị cuộc họp**, nhập chủ đề chung (không nhập thông tin định danh người bệnh) để tạo checklist hồ sơ, trọng tâm thảo luận và kết quả cần chốt. Việc tạo checklist chạy hoàn toàn trong trình duyệt; các nhóm chủ đề hiện nhận diện gồm hội chẩn đa chuyên khoa, điều trị toàn thân, xạ trị, phẫu thuật, chăm sóc giảm nhẹ, nghiên cứu và mô bệnh học/dấu ấn sinh học.
+
+Checklist chỉ hỗ trợ tổ chức cuộc họp, không thay thế đánh giá lâm sàng, hồ sơ bệnh án, hướng dẫn chuyên môn hoặc quyết định của nhóm điều trị.
 
 ---
 
-## 2. Tạo Kho Tri Thức Đối Chiếu Riêng (`knowledge.json`)
+## 3. Tạo Kho Tri Thức Đối Chiếu Riêng (`knowledge.json`)
 
 Khi đi đàm phán bán hàng, tuyển dụng, hoặc họp với nhà cung cấp, bạn có thể nạp sẵn các nguyên tắc, bảng giá hoặc dữ liệu kiểm chứng để **Radar Tầng 3** tự bật cảnh báo khi đối phương nói sai lệch:
 
@@ -40,13 +41,13 @@ Khi đi đàm phán bán hàng, tuyển dụng, hoặc họp với nhà cung c�
 
 ---
 
-## 3. Tối ưu chép lời cho tên riêng chuyên ngành
+## 4. Tối ưu chép lời cho tên riêng chuyên ngành
 
 Trong ngăn **Cài đặt (Model · Loa)** -> ô **Tên riêng / Thuật ngữ chuyên ngành**, nhập danh sách tên công ty, mã sản phẩm, tên viết tắt cách nhau bằng dấu phẩy (ví dụ: `CRM, ERP, SaaS, VNPAY, VietQR, Hợp đồng nguyên tắc`). Cả Antigravity Hydrogen, Gemini API và Whisper đều sẽ đọc danh sách này để chép chính xác tên riêng tiếng Việt lẫn tiếng Anh.
 
 ---
 
-## 4. Dùng cho các nền tảng họp khác ngoài Zoom
+## 5. Dùng cho các nền tảng họp khác ngoài Zoom
 
 Vì ứng dụng lấy âm thanh trực tiếp từ **loa đầu ra của máy tính (System Audio Loopback)**, bạn không cần chỉnh gì thêm để dùng với:
 - **Google Meet** (trên Chrome / Edge)

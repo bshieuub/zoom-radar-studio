@@ -1,13 +1,16 @@
-# Zoom Radar Studio (Minh Đỗ Course Edition v5.1)
+# Bs Hiếu - Ung bướu Buôn Ma Thuột
 
 Ứng dụng Web App chạy cục bộ (Local-first) hỗ trợ **cả họp trực tuyến (Zoom / Google Meet / Microsoft Teams / YouTube · 0 bot vào phòng) lẫn họp trực tiếp Offline (thu trực tiếp qua micro laptop hoặc micro rời)**, tự động chép lời tiếng Việt theo thời gian thực có tách giọng **`Nam` / `Nữ`**, đồng thời chạy **Live Meeting Radar 3 Tầng** để soi điểm hở logic, bắt mâu thuẫn xuyên suốt buổi họp và gợi ý 4-5 câu hỏi phản biện tức thì.
 
-> Dành cho học viên khóa học AI thực chiến của **Minh Đỗ**. Bạn có thể tự chạy trong 1 phút, hoặc **giao thẳng thư mục này cho bất kỳ AI Agent nào** (Antigravity, Claude Code, Cursor, Codex, Windsurf) để AI tự cài đặt, tùy biến thương hiệu và đóng gói giúp bạn.
+> Trợ lý họp cục bộ dành cho công việc ung bướu, mang thương hiệu **Bs Hiếu - Ung bướu Buôn Ma Thuột**. Ứng dụng giữ lại các công cụ ghi nhận và phân tích cuộc họp, đồng thời bổ sung checklist chuẩn bị theo chủ đề ung bướu.
 
 ---
 
 ## 1. Tính năng nổi bật
 
+- **Chuẩn bị cuộc họp ung bướu:** Nhập chủ đề để tạo checklist hồ sơ, nội dung thảo luận và đầu việc cần chốt; hỗ trợ hội chẩn đa chuyên khoa, điều trị toàn thân, xạ trị, phẫu thuật, chăm sóc giảm nhẹ, nghiên cứu và mô bệnh học. Tạo tại trình duyệt, không gửi chủ đề đi đâu.
+- **Thương hiệu Bs Hiếu:** Logo y khoa SVG nền sáng/tối và biểu tượng favicon riêng cho Buôn Ma Thuột.
+- **Lưu ý lâm sàng:** Checklist chỉ để tổ chức cuộc họp, không thay thế đánh giá lâm sàng, hồ sơ bệnh án, hướng dẫn chuyên môn hoặc quyết định của nhóm điều trị. Không nhập thông tin định danh người bệnh.
 - **3 chế độ thu âm đổi 1 chạm ngay trên thanh bên (Online · Offline · Hybrid):**
   - **Loa Zoom (`speaker`):** Bắt tiếng trực tiếp từ loa hệ thống qua WASAPI Loopback trên Windows (0 bot vào phòng, không đụng micro Zoom) và hỗ trợ BlackHole / Loopback trên macOS, Linux.
   - **Micro laptop (`mic` · Họp Offline):** Thu trực tiếp từ micro tích hợp trên laptop (như Realtek Microphone Array) hoặc micro rời USB/Bluetooth để xử lý cuộc họp trực tiếp tại phòng họp, tích hợp **Auto-Gain tự khuếch đại giọng ngồi xa** giúp AI nghe rõ cả phòng.
@@ -19,7 +22,7 @@
   - **Tầng 2 (15%):** **Sổ Ký Ức toàn buổi họp** tự động nén theo thời gian thực (lưu chủ đề hiện tại, các cam kết kèm mốc giờ, các ý đã chốt để không hỏi lặp và các điểm đối tác còn né tránh).
   - **Tầng 3 (5%):** **Kho đối chiếu nền kích hoạt theo từ khóa (`knowledge.json`)**, chỉ nạp khi đoạn hội thoại nhắc trúng từ khóa liên quan.
 - **6 giao diện thủ công đổi 1 chạm (không AI Slop):**
-  - `01 Cream`: Minh Đỗ Signature Warm Cream (`#FAF7F0` + Vàng Champagne `#D3B073`).
+  - `01 Cream`: Bs Hiếu Clinical Cream (`#FAF7F0` + Vàng Champagne `#D3B073`).
   - `02 Paper`: Granola Paper Notes (giấy trắng tối giản, 1 màu nhấn xanh dương).
   - `05 Swiss`: Swiss International Grid (Bauhaus, lưới đen sắc nét, đánh số `01` `02` `03`).
   - `06 macOS`: Apple macOS Sequoia Native (kính mờ, bo góc squircle mềm).
@@ -29,12 +32,12 @@
 
 ---
 
-## 2. Triển khai siêu tốc bằng AI Agent (Khuyên dùng cho học viên)
+## 2. Triển khai siêu tốc bằng AI Agent
 
 Nếu bạn đang dùng **Google Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, hoặc **Codex**, bạn **không cần gõ tay bất kỳ lệnh nào**. Chỉ cần mở thư mục dự án này trong công cụ AI của bạn và dán nguyên văn đoạn lệnh sau:
 
 ```text
-Hãy đọc file AGENTS.md và README.md trong thư mục này, sau đó tự động thực hiện toàn bộ quy trình kiểm tra môi trường (scripts/doctor.py), cài đặt thư viện, cấu hình kết nối AI (ưu tiên Antigravity agy CLI nếu máy đã đăng nhập, hoặc hỏi tôi GEMINI_API_KEY để lưu vào file .env), rồi khởi chạy Zoom Radar Studio và kiểm tra trạng thái hoạt động tại http://127.0.0.1:8765/api/state.
+Hãy đọc file AGENTS.md và README.md trong thư mục này, sau đó tự động thực hiện toàn bộ quy trình kiểm tra môi trường (scripts/doctor.py), cài đặt thư viện, cấu hình kết nối AI (ưu tiên Antigravity agy CLI nếu máy đã đăng nhập, hoặc hỏi tôi GEMINI_API_KEY để lưu vào file .env), rồi khởi chạy trợ lý họp Bs Hiếu và kiểm tra trạng thái hoạt động tại http://127.0.0.1:8765/api/state.
 ```
 
 > Lưu ý dành cho các AI Agent đọc repo này: toàn bộ quy trình kỹ thuật chuẩn xác từng bước, xử lý lỗi theo từng hệ điều hành và hợp đồng API nằm tại **[AGENTS.md](AGENTS.md)**.
@@ -127,10 +130,6 @@ zoom-radar-studio/
 
 ---
 
-## 7. Về tác giả
+## 7. Thương hiệu
 
-**Minh Đỗ** là chuyên gia đào tạo AI Agent, AI thực thi và triển khai tự động hóa ứng dụng AI trong công việc, kinh doanh và vận hành doanh nghiệp.
-
-- **Cổng tri thức:** [congtrithuc.minhdo.co](https://congtrithuc.minhdo.co)
-- **Khóa học thực chiến:** [khoahoc.minhdo.co](https://khoahoc.minhdo.co)
-- **Facebook cá nhân:** [facebook.com/dotanminh](https://facebook.com/dotanminh)
+Ứng dụng được tùy biến cho thương hiệu **Bs Hiếu - Ung bướu Buôn Ma Thuột**.

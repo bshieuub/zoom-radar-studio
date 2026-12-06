@@ -30,7 +30,7 @@ if [ -f ".env" ]; then
 fi
 
 URL="http://127.0.0.1:${PORT}"
-echo "[OK] Starting Zoom Radar Studio at ${URL} ..."
+echo "[OK] Starting Bs Hieu Oncology Meeting Assistant at ${URL} ..."
 
 .venv/bin/python server.py &
 SERVER_PID=$!
