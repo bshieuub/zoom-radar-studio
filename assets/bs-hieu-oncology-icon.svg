@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Bs Hiếu - Ung bướu</title>
+  <circle cx="32" cy="32" r="31" fill="#0E5B5B"/>
+  <path d="M27 12h10v13h13v10H37v13H27V35H14V25h13z" fill="#F8FAF7"/>
+  <path d="M15 51c7-10 13-10 20 0s13 10 20 0" fill="none" stroke="#E89191" stroke-linecap="round" stroke-width="4"/>
+</svg>

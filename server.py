@@ -1781,6 +1781,24 @@ class AppHandler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
             return
 
+        brand_assets = {
+            "/assets/bs-hieu-oncology.svg": "bs-hieu-oncology.svg",
+            "/assets/bs-hieu-oncology-white.svg": "bs-hieu-oncology-white.svg",
+            "/assets/bs-hieu-oncology-icon.svg": "bs-hieu-oncology-icon.svg",
+        }
+        asset_name = brand_assets.get(parsed.path)
+        if asset_name:
+            asset_path = os.path.join(RES_DIR, "assets", asset_name)
+            with open(asset_path, "rb") as f:
+                raw = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
         if parsed.path == "/api/state":
             with ENGINE.lock:
                 segs = list(ENGINE.segments)
@@ -2037,7 +2055,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ENGINE.start()
     server = QuietThreadingHTTPServer((HOST, PORT), AppHandler)
-    print(f"[APP] Minh Do Zoom Radar Studio dang chay tai: http://{HOST}:{PORT}", flush=True)
+    print(f"[APP] Bs Hieu Oncology Meeting Assistant dang chay tai: http://{HOST}:{PORT}", flush=True)
     print(f"[APP] OS: {platform.system()} | Audio backend: {AUDIO_BACKEND} | Mode: {ENGINE.audio_mode} (Loa: {len(ENGINE.speaker_devices)}, Micro: {len(ENGINE.mic_devices)})", flush=True)
     print(f"[APP] Transcript phien nay: {ENGINE.transcript_txt}", flush=True)
     print(f"[APP] Audio STT: {ENGINE.model_name} | Copilot: {ENGINE.copilot_engine}", flush=True)

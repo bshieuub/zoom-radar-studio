@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-title Zoom Radar Studio - Launcher
+title Bs Hieu - Oncology Meeting Assistant
 
 cd /d "%~dp0\.."
 
@@ -45,7 +45,7 @@ powershell -NoProfile -Command "$c = Get-NetTCPConnection -LocalPort %PORT% -Sta
 
 :: 5. Open standalone app window (Edge or Chrome, fallback default browser)
 set URL=http://127.0.0.1:%PORT%
-echo [OK] Dang mo Zoom Radar Studio tai %URL% ...
+echo [OK] Dang mo tro ly hop ung buou Bs Hieu tai %URL% ...
 
 where msedge >nul 2>&1
 if %errorlevel%==0 (

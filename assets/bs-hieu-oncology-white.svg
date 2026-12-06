@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="130" viewBox="0 0 560 130" role="img" aria-labelledby="title">
+  <title id="title">Bs Hiếu - Ung bướu Buôn Ma Thuột</title>
+  <circle cx="64" cy="65" r="52" fill="#0E5B5B"/>
+  <path d="M56 31h16v20h20v16H72v20H56V67H36V51h20z" fill="#F8FAF7"/>
+  <path d="M37 89c13-19 24-19 37 0s24 19 37 0" fill="none" stroke="#E89191" stroke-linecap="round" stroke-width="8"/>
+  <circle cx="37" cy="89" r="4" fill="#E89191"/>
+  <circle cx="111" cy="89" r="4" fill="#E89191"/>
+  <text x="137" y="67" fill="#F3F7F7" font-family="Arial, Helvetica, sans-serif" font-size="41" font-weight="700">Bs Hiếu</text>
+  <text x="139" y="99" fill="#B7CDCD" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" letter-spacing="2">UNG BƯỚU · BUÔN MA THUỘT</text>
+</svg>
