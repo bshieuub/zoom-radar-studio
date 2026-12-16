@@ -1456,10 +1456,12 @@ class RealtimeEngine:
             self.broadcast("status", {"status": self._listening_status_text()})
 
     def restart_audio_capture(self, reinit_pa: bool = False):
+        # WASAPI (PortAudio) streams must be opened on the same thread that
+        # initialised PyAudio; HTTP handlers run on fresh threads, so always
+        # re-initialise PyAudio here to avoid "[Errno -9999] Unanticipated host error".
         with self.audio_lock:
             self._stop_audio_streams_unlocked()
-            if reinit_pa or (not self._raw_speaker_infos and not self._raw_mic_infos):
-                self._discover_all_devices_unlocked(reinit_pa=reinit_pa)
+            self._discover_all_devices_unlocked(reinit_pa=True)
             self._open_streams_for_current_mode_unlocked()
 
     def _chunk_scheduler_loop(self):
