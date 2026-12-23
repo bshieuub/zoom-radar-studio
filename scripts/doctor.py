@@ -64,6 +64,10 @@ def main():
         "mic_devices": [],
         "port": port,
         "port_available": check_port(host, port),
+        "https_port": int(os.environ.get("ZOOM_RADAR_HTTPS_PORT", "8443")),
+        "mobile_https_ready": False,
+        "mobile_qr_ready": False,
+        "lan_ips": [],
         "has_knowledge_json": os.path.exists(os.path.join(root, "knowledge.json")),
         "status": "READY",
         "actions_needed": [],
@@ -74,6 +78,26 @@ def main():
         report["has_google_genai_sdk"] = True
     except Exception:
         report["actions_needed"].append("Install Python SDK: pip install -r requirements.txt")
+
+    try:
+        import cryptography  # noqa: F401
+        report["mobile_https_ready"] = True
+    except Exception:
+        report["mobile_https_ready"] = bool(shutil.which("openssl"))
+    try:
+        import qrcode  # noqa: F401
+        report["mobile_qr_ready"] = True
+    except Exception:
+        report["mobile_qr_ready"] = False
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip0 = s.getsockname()[0]
+        s.close()
+        if ip0 and not ip0.startswith("127."):
+            report["lan_ips"].append(ip0)
+    except Exception:
+        pass
 
     if platform.system() == "Windows":
         try:

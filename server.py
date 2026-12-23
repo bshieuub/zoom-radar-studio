@@ -1,5 +1,6 @@
 import array
 import io
+import ipaddress
 import json
 import math
 import os
@@ -7,14 +8,17 @@ import platform
 import queue
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 # Cross-platform audio capture import (Windows WASAPI Loopback -> macOS/Linux PyAudio fallback)
 AUDIO_BACKEND = "none"
@@ -70,13 +74,266 @@ def load_dotenv_file(env_path: str):
 load_dotenv_file(os.path.join(APP_DIR, ".env"))
 
 SESSIONS_ROOT = os.environ.get("ZOOM_RADAR_SESSIONS_DIR", os.path.join(APP_DIR, "sessions"))
+CERTS_DIR = os.path.join(APP_DIR, "certs")
 SETTINGS_JSON = os.path.join(APP_DIR, "app_settings.json")
 KNOWLEDGE_JSON = os.path.join(APP_DIR, "knowledge.json")
 PORT = int(os.environ.get("ZOOM_RADAR_PORT", os.environ.get("ZOOM_APP_PORT", "8765")))
-HOST = os.environ.get("ZOOM_RADAR_HOST", "127.0.0.1")
+HTTPS_PORT = int(os.environ.get("ZOOM_RADAR_HTTPS_PORT", "8443"))
+HOST = os.environ.get("ZOOM_RADAR_HOST", "0.0.0.0")
 TARGET_RATE = 16000
 
 os.makedirs(SESSIONS_ROOT, exist_ok=True)
+
+
+def discover_lan_ips() -> list[dict]:
+    """Discover local Wi-Fi/LAN and Tailscale/VPN IPv4 addresses for mobile phone access."""
+    ips: list[str] = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        primary = s.getsockname()[0]
+        s.close()
+        if primary and not primary.startswith("127.") and not primary.startswith("169.254."):
+            ips.append(primary)
+    except Exception:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not ip.startswith("127.") and not ip.startswith("169.254.") and ip not in ips:
+                ips.append(ip)
+    except Exception:
+        pass
+
+    result = []
+    for ip in ips:
+        try:
+            addr = ipaddress.ip_address(ip)
+            is_cgnat = addr in ipaddress.ip_network("100.64.0.0/10")
+            label = "Tailscale / VPN" if is_cgnat else "Wi-Fi / LAN"
+        except Exception:
+            label = "Wi-Fi / LAN"
+        result.append({"ip": ip, "label": label})
+    # Put Wi-Fi / LAN ahead of VPN IPs
+    result.sort(key=lambda x: (0 if x["label"] == "Wi-Fi / LAN" else 1, x["ip"]))
+    return result
+
+
+def ensure_local_tls_cert(lan_ips: list[str]) -> tuple[str, str]:
+    """Create or reuse a local self-signed TLS cert (covering localhost + LAN IPs) for Mobile HTTPS microphone access."""
+    os.makedirs(CERTS_DIR, exist_ok=True)
+    cert_path = os.path.join(CERTS_DIR, "local_cert.pem")
+    key_path = os.path.join(CERTS_DIR, "local_key.pem")
+    meta_path = os.path.join(CERTS_DIR, "san_ips.txt")
+    san_sig = ",".join(sorted(set(lan_ips)))
+
+    if os.path.exists(cert_path) and os.path.exists(key_path) and os.path.exists(meta_path):
+        try:
+            if open(meta_path, "r", encoding="utf-8").read().strip() == san_sig:
+                return cert_path, key_path
+        except Exception:
+            pass
+
+    # Method 1: Pure Python cryptography library (zero openssl binary needed on Windows)
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        subject = issuer = x509.Name(
+            [
+                x509.NameAttribute(NameOID.COUNTRY_NAME, "VN"),
+                x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Minh Do Zoom Radar Studio"),
+                x509.NameAttribute(NameOID.COMMON_NAME, "Zoom Radar Studio Local"),
+            ]
+        )
+        san_entries = [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+        for ip in lan_ips:
+            try:
+                san_entries.append(x509.IPAddress(ipaddress.ip_address(ip)))
+            except Exception:
+                pass
+
+        now_utc = datetime.now(timezone.utc)
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now_utc - timedelta(days=1))
+            .not_valid_after(now_utc + timedelta(days=820))
+            .add_extension(x509.SubjectAlternativeName(san_entries), critical=False)
+            .sign(key, hashes.SHA256())
+        )
+        with open(key_path, "wb") as f:
+            f.write(
+                key.private_bytes(
+                    encoding=serialization.Encoding.PEM,
+                    format=serialization.PrivateFormat.TraditionalOpenSSL,
+                    encryption_algorithm=serialization.NoEncryption(),
+                )
+            )
+        with open(cert_path, "wb") as f:
+            f.write(cert.public_bytes(serialization.Encoding.PEM))
+        with open(meta_path, "w", encoding="utf-8") as f:
+            f.write(san_sig)
+        return cert_path, key_path
+    except Exception as e:
+        print(f"[WARN] cryptography TLS cert skipped: {e}", flush=True)
+
+    # Method 2: Fallback to openssl binary if available
+    openssl_bin = shutil.which("openssl")
+    if openssl_bin:
+        try:
+            san_list = ["DNS:localhost", "IP:127.0.0.1"] + [f"IP:{ip}" for ip in lan_ips]
+            subprocess.run(
+                [
+                    openssl_bin,
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "rsa:2048",
+                    "-keyout",
+                    key_path,
+                    "-out",
+                    cert_path,
+                    "-days",
+                    "820",
+                    "-nodes",
+                    "-subj",
+                    "/CN=Zoom Radar Studio Local",
+                    "-addext",
+                    "subjectAltName=" + ",".join(san_list),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            with open(meta_path, "w", encoding="utf-8") as f:
+                f.write(san_sig)
+            return cert_path, key_path
+        except Exception as e:
+            print(f"[WARN] openssl TLS cert failed: {e}", flush=True)
+
+    return "", ""
+
+
+def generate_qr_svg(url_text: str) -> str:
+    """Render a crisp standalone SVG QR code without requiring lxml or Pillow."""
+    try:
+        import qrcode
+
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=1,
+            border=2,
+        )
+        qr.add_data(url_text)
+        qr.make(fit=True)
+        matrix = qr.get_matrix()
+        n = len(matrix)
+        rects = []
+        for r, row in enumerate(matrix):
+            for c, val in enumerate(row):
+                if val:
+                    rects.append(f'<rect x="{c}" y="{r}" width="1" height="1"/>')
+        body = "".join(rects)
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" shape-rendering="crispEdges">'
+            f'<rect width="{n}" height="{n}" fill="#FFFFFF"/>'
+            f'<g fill="#181512">{body}</g>'
+            f"</svg>"
+        )
+    except Exception:
+        safe = (url_text or "").replace("&", "&amp;").replace("<", "&lt;")
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 120">'
+            '<rect width="260" height="120" rx="12" fill="#FAF7F0" stroke="#D6CCB6"/>'
+            '<text x="130" y="54" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#181512">Chua cai thu vien qrcode</text>'
+            f'<text x="130" y="76" text-anchor="middle" font-family="monospace" font-size="10" fill="#0D7580">{safe[:36]}</text>'
+            "</svg>"
+        )
+
+
+class CloudflareTunnelManager:
+    """Optional 1-click Cloudflare Quick Tunnel for trusted HTTPS over 4G/5G anywhere."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = None
+        self.url = ""
+        self.error = ""
+
+    def has_binary(self) -> bool:
+        return bool(shutil.which("cloudflared"))
+
+    def start(self, local_port: int) -> dict:
+        with self.lock:
+            if self.proc is not None and self.proc.poll() is None and self.url:
+                return {"ok": True, "url": self.url}
+            bin_path = shutil.which("cloudflared")
+            if not bin_path:
+                self.error = "Chua cai cloudflared (chay: winget install Cloudflare.cloudflared)."
+                return {"ok": False, "error": self.error}
+            self._stop_unlocked()
+            self.url = ""
+            self.error = ""
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            self.proc = subprocess.Popen(
+                [bin_path, "tunnel", "--url", f"http://127.0.0.1:{local_port}", "--no-autoupdate"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                creationflags=creationflags,
+            )
+            found_ev = threading.Event()
+
+            def _reader(p):
+                try:
+                    for line in p.stdout:
+                        m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+                        if m:
+                            self.url = m.group(0)
+                            found_ev.set()
+                            print(f"[TUNNEL] Cloudflare HTTPS ready: {self.url}", flush=True)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_reader, args=(self.proc,), daemon=True).start()
+
+        found_ev.wait(timeout=14.0)
+        with self.lock:
+            if self.url:
+                return {"ok": True, "url": self.url}
+            self.error = "Khong lay duoc link trycloudflare.com (kiem tra ket noi mang)."
+            return {"ok": False, "error": self.error}
+
+    def _stop_unlocked(self):
+        if self.proc is not None:
+            try:
+                self.proc.terminate()
+                self.proc.wait(timeout=3)
+            except Exception:
+                try:
+                    self.proc.kill()
+                except Exception:
+                    pass
+            self.proc = None
+        self.url = ""
+
+    def stop(self):
+        with self.lock:
+            self._stop_unlocked()
+
+
+TUNNEL = CloudflareTunnelManager()
+HTTPS_RUNTIME = {"enabled": False, "port": HTTPS_PORT}
 
 
 def find_agy_bin() -> str:
@@ -1472,186 +1729,199 @@ class RealtimeEngine:
         last_level_emit = 0.0
 
         while not self.stop_event.is_set():
-            time.sleep(0.12)
-            now_mono = time.monotonic()
+            try:
+                time.sleep(0.12)
+                now_mono = time.monotonic()
 
-            if not self.running:
+                if not self.running:
+                    with self.buf_lock:
+                        for info in self.chunk_map.values():
+                            info["bufs"].clear()
+                            info["last_rms"] = 0.0
+                    chunk_start_mono = now_mono
+                    chunk_start_dt = datetime.now()
+                    had_voice = False
+                    if now_mono - last_level_emit > 0.25:
+                        self.broadcast(
+                            "level",
+                            {
+                                "rms": 0,
+                                "pct": 0,
+                                "device": "Tạm dừng",
+                                "kind": self.audio_mode,
+                                "mode": self.audio_mode,
+                                "running": False,
+                            },
+                        )
+                        last_level_emit = now_mono
+                    continue
+
+                best_spk_rms = 0.0
+                best_spk_name = ""
+                best_mic_rms = 0.0
+                best_mic_name = ""
                 with self.buf_lock:
                     for info in self.chunk_map.values():
-                        info["bufs"].clear()
-                        info["last_rms"] = 0.0
-                chunk_start_mono = now_mono
-                chunk_start_dt = datetime.now()
-                had_voice = False
-                if now_mono - last_level_emit > 0.25:
-                    self.broadcast(
-                        "level",
-                        {
-                            "rms": 0,
-                            "pct": 0,
-                            "device": "Tạm dừng",
-                            "kind": self.audio_mode,
-                            "mode": self.audio_mode,
-                            "running": False,
-                        },
-                    )
-                    last_level_emit = now_mono
-                continue
+                        # Decay stale VU if callback has not fired recently (e.g. silent loopback)
+                        live_rms = info["last_rms"] if (now_mono - info.get("last_seen", 0.0) <= 0.45) else 0.0
+                        kind = info["kind"]
+                        name = info["name"]
+                        if kind == "speaker":
+                            if self.selected_device != "auto" and name != self.selected_device:
+                                continue
+                            if live_rms >= best_spk_rms:
+                                best_spk_rms = live_rms
+                                best_spk_name = name
+                        elif kind == "mic":
+                            if self.selected_mic != "auto" and name != self.selected_mic:
+                                continue
+                            if live_rms >= best_mic_rms:
+                                best_mic_rms = live_rms
+                                best_mic_name = name
 
-            best_spk_rms = 0.0
-            best_spk_name = ""
-            best_mic_rms = 0.0
-            best_mic_name = ""
-            with self.buf_lock:
-                for info in self.chunk_map.values():
-                    # Decay stale VU if callback has not fired recently (e.g. silent loopback)
-                    live_rms = info["last_rms"] if (now_mono - info.get("last_seen", 0.0) <= 0.45) else 0.0
-                    kind = info["kind"]
-                    name = info["name"]
-                    if kind == "speaker":
-                        if self.selected_device != "auto" and name != self.selected_device:
-                            continue
-                        if live_rms >= best_spk_rms:
-                            best_spk_rms = live_rms
-                            best_spk_name = name
-                    elif kind == "mic":
-                        if self.selected_mic != "auto" and name != self.selected_mic:
-                            continue
-                        if live_rms >= best_mic_rms:
-                            best_mic_rms = live_rms
-                            best_mic_name = name
-
-            if self.audio_mode == "mic":
-                best_live_rms = best_mic_rms
-                best_live_name = best_mic_name
-                active_kind = "mic"
-                voice_thresh = 65.0
-            elif self.audio_mode == "hybrid":
-                if best_mic_rms > best_spk_rms and best_mic_rms >= 65.0:
+                if self.audio_mode == "mic":
                     best_live_rms = best_mic_rms
                     best_live_name = best_mic_name
                     active_kind = "mic"
+                    voice_thresh = 65.0
+                elif self.audio_mode == "hybrid":
+                    if best_mic_rms > best_spk_rms and best_mic_rms >= 65.0:
+                        best_live_rms = best_mic_rms
+                        best_live_name = best_mic_name
+                        active_kind = "mic"
+                    else:
+                        best_live_rms = max(best_spk_rms, best_mic_rms)
+                        best_live_name = best_spk_name or best_mic_name
+                        active_kind = "hybrid"
+                    voice_thresh = 70.0
                 else:
-                    best_live_rms = max(best_spk_rms, best_mic_rms)
-                    best_live_name = best_spk_name or best_mic_name
-                    active_kind = "hybrid"
-                voice_thresh = 70.0
-            else:
-                best_live_rms = best_spk_rms
-                best_live_name = best_spk_name
-                active_kind = "speaker"
-                voice_thresh = self.silence_rms_threshold
+                    best_live_rms = best_spk_rms
+                    best_live_name = best_spk_name
+                    active_kind = "speaker"
+                    voice_thresh = self.silence_rms_threshold
 
-            if best_live_rms > voice_thresh:
-                had_voice = True
-                last_voice_mono = now_mono
-                if best_live_name:
-                    self.active_device_name = best_live_name
-                    self.active_device_kind = active_kind
+                if best_live_rms > voice_thresh:
+                    had_voice = True
+                    last_voice_mono = now_mono
+                    if best_live_name:
+                        self.active_device_name = best_live_name
+                        self.active_device_kind = active_kind
 
-            if now_mono - last_level_emit >= 0.16:
-                scale = 2200.0 if self.audio_mode == "mic" else 3200.0
-                pct = min(100, int((best_live_rms / scale) * 100))
-                short_name = (self.active_device_name or "Tự động")[:22]
-                self.broadcast(
-                    "level",
-                    {
-                        "rms": round(best_live_rms, 1),
-                        "pct": pct,
-                        "device": short_name,
-                        "kind": self.active_device_kind,
-                        "mode": self.audio_mode,
-                        "running": True,
-                    },
-                )
-                last_level_emit = now_mono
+                if now_mono - last_level_emit >= 0.16:
+                    scale = 2200.0 if self.audio_mode == "mic" else 3200.0
+                    pct = min(100, int((best_live_rms / scale) * 100))
+                    short_name = (self.active_device_name or "Tự động")[:22]
+                    self.broadcast(
+                        "level",
+                        {
+                            "rms": round(best_live_rms, 1),
+                            "pct": pct,
+                            "device": short_name,
+                            "kind": self.active_device_kind,
+                            "mode": self.audio_mode,
+                            "running": True,
+                        },
+                    )
+                    last_level_emit = now_mono
 
-            elapsed = now_mono - chunk_start_mono
-            silence_dur = now_mono - last_voice_mono
-            should_cut = False
-            if elapsed >= self.max_chunk_sec:
-                should_cut = True
-            elif elapsed >= self.min_chunk_sec and had_voice and silence_dur >= self.silence_cut_sec:
-                should_cut = True
+                elapsed = now_mono - chunk_start_mono
+                silence_dur = now_mono - last_voice_mono
+                should_cut = False
+                if elapsed >= self.max_chunk_sec:
+                    should_cut = True
+                elif elapsed >= self.min_chunk_sec and had_voice and silence_dur >= self.silence_cut_sec:
+                    should_cut = True
 
-            if should_cut:
-                end_dt = datetime.now()
-                start_ts = chunk_start_dt.strftime("%H:%M:%S")
-                end_ts = end_dt.strftime("%H:%M:%S")
-                snapshots = []
+                if should_cut:
+                    end_dt = datetime.now()
+                    start_ts = chunk_start_dt.strftime("%H:%M:%S")
+                    end_ts = end_dt.strftime("%H:%M:%S")
+                    snapshots = []
+                    with self.buf_lock:
+                        for info in self.chunk_map.values():
+                            snapshots.append((info["kind"], info["name"], b"".join(info["bufs"]), info["rate"], info["ch"]))
+                            info["bufs"] = []
+
+                    chunk_start_mono = now_mono
+                    chunk_start_dt = end_dt
+                    had_voice = False
+
+                    best_spk_samples = None
+                    best_spk_label = ""
+                    best_spk_chunk_rms = -1.0
+
+                    best_mic_samples = None
+                    best_mic_label = ""
+                    best_mic_chunk_rms = -1.0
+
+                    for kind, name, raw, rate, ch in snapshots:
+                        if not raw:
+                            continue
+                        if kind == "speaker" and self.audio_mode in ("speaker", "hybrid"):
+                            if self.selected_device != "auto" and name != self.selected_device:
+                                continue
+                            ds, rms = pcm16_to_16k_mono_samples(raw, rate, ch, normalize_mic=False)
+                            if rms > best_spk_chunk_rms:
+                                best_spk_chunk_rms = rms
+                                best_spk_label = name
+                                best_spk_samples = ds
+                        elif kind == "mic" and self.audio_mode in ("mic", "hybrid"):
+                            if self.selected_mic != "auto" and name != self.selected_mic:
+                                continue
+                            ds, rms = pcm16_to_16k_mono_samples(raw, rate, ch, normalize_mic=self.mic_gain_boost)
+                            if rms > best_mic_chunk_rms:
+                                best_mic_chunk_rms = rms
+                                best_mic_label = name
+                                best_mic_samples = ds
+
+                    out_wav = b""
+                    out_label = ""
+                    out_rms = 0.0
+
+                    if self.audio_mode == "speaker":
+                        if best_spk_samples and best_spk_chunk_rms >= 30.0:
+                            out_wav = samples_to_wav_bytes(best_spk_samples)
+                            out_label = best_spk_label
+                            out_rms = best_spk_chunk_rms
+                    elif self.audio_mode == "mic":
+                        if best_mic_samples and best_mic_chunk_rms >= 35.0:
+                            out_wav = samples_to_wav_bytes(best_mic_samples)
+                            out_label = f"MIC · {best_mic_label}"
+                            out_rms = best_mic_chunk_rms
+                    else:  # hybrid
+                        spk_ok = bool(best_spk_samples) and best_spk_chunk_rms >= 30.0
+                        mic_ok = bool(best_mic_samples) and best_mic_chunk_rms >= 45.0
+                        if spk_ok and mic_ok:
+                            mixed = mix_pcm16_samples(best_spk_samples, best_mic_samples)
+                            out_wav = samples_to_wav_bytes(mixed)
+                            out_label = "LOA+MIC"
+                            out_rms = max(best_spk_chunk_rms, best_mic_chunk_rms)
+                        elif spk_ok:
+                            out_wav = samples_to_wav_bytes(best_spk_samples)
+                            out_label = f"LOA · {best_spk_label}"
+                            out_rms = best_spk_chunk_rms
+                        elif mic_ok:
+                            out_wav = samples_to_wav_bytes(best_mic_samples)
+                            out_label = f"MIC · {best_mic_label}"
+                            out_rms = best_mic_chunk_rms
+
+                    if out_label and out_wav:
+                        with self.lock:
+                            cdir = self.chunks_dir
+                        wav_path = os.path.join(cdir, f"chunk_{end_dt.strftime('%H%M%S_%f')[:10]}.wav")
+                        self.task_q.put((start_ts, end_ts, out_label, out_wav, wav_path, out_rms))
+            except MemoryError:
+                print("[WARN] Chunk scheduler MemoryError - dropping buffered audio to keep recording alive", flush=True)
                 with self.buf_lock:
                     for info in self.chunk_map.values():
-                        snapshots.append((info["kind"], info["name"], b"".join(info["bufs"]), info["rate"], info["ch"]))
-                        info["bufs"] = []
-
-                chunk_start_mono = now_mono
-                chunk_start_dt = end_dt
+                        info["bufs"].clear()
+                chunk_start_mono = time.monotonic()
+                chunk_start_dt = datetime.now()
                 had_voice = False
-
-                best_spk_samples = None
-                best_spk_label = ""
-                best_spk_chunk_rms = -1.0
-
-                best_mic_samples = None
-                best_mic_label = ""
-                best_mic_chunk_rms = -1.0
-
-                for kind, name, raw, rate, ch in snapshots:
-                    if not raw:
-                        continue
-                    if kind == "speaker" and self.audio_mode in ("speaker", "hybrid"):
-                        if self.selected_device != "auto" and name != self.selected_device:
-                            continue
-                        ds, rms = pcm16_to_16k_mono_samples(raw, rate, ch, normalize_mic=False)
-                        if rms > best_spk_chunk_rms:
-                            best_spk_chunk_rms = rms
-                            best_spk_label = name
-                            best_spk_samples = ds
-                    elif kind == "mic" and self.audio_mode in ("mic", "hybrid"):
-                        if self.selected_mic != "auto" and name != self.selected_mic:
-                            continue
-                        ds, rms = pcm16_to_16k_mono_samples(raw, rate, ch, normalize_mic=self.mic_gain_boost)
-                        if rms > best_mic_chunk_rms:
-                            best_mic_chunk_rms = rms
-                            best_mic_label = name
-                            best_mic_samples = ds
-
-                out_wav = b""
-                out_label = ""
-                out_rms = 0.0
-
-                if self.audio_mode == "speaker":
-                    if best_spk_samples and best_spk_chunk_rms >= 30.0:
-                        out_wav = samples_to_wav_bytes(best_spk_samples)
-                        out_label = best_spk_label
-                        out_rms = best_spk_chunk_rms
-                elif self.audio_mode == "mic":
-                    if best_mic_samples and best_mic_chunk_rms >= 35.0:
-                        out_wav = samples_to_wav_bytes(best_mic_samples)
-                        out_label = f"MIC · {best_mic_label}"
-                        out_rms = best_mic_chunk_rms
-                else:  # hybrid
-                    spk_ok = bool(best_spk_samples) and best_spk_chunk_rms >= 30.0
-                    mic_ok = bool(best_mic_samples) and best_mic_chunk_rms >= 45.0
-                    if spk_ok and mic_ok:
-                        mixed = mix_pcm16_samples(best_spk_samples, best_mic_samples)
-                        out_wav = samples_to_wav_bytes(mixed)
-                        out_label = "LOA+MIC"
-                        out_rms = max(best_spk_chunk_rms, best_mic_chunk_rms)
-                    elif spk_ok:
-                        out_wav = samples_to_wav_bytes(best_spk_samples)
-                        out_label = f"LOA · {best_spk_label}"
-                        out_rms = best_spk_chunk_rms
-                    elif mic_ok:
-                        out_wav = samples_to_wav_bytes(best_mic_samples)
-                        out_label = f"MIC · {best_mic_label}"
-                        out_rms = best_mic_chunk_rms
-
-                if out_label and out_wav:
-                    with self.lock:
-                        cdir = self.chunks_dir
-                    wav_path = os.path.join(cdir, f"chunk_{end_dt.strftime('%H%M%S_%f')[:10]}.wav")
-                    self.task_q.put((start_ts, end_ts, out_label, out_wav, wav_path, out_rms))
+                time.sleep(0.5)
+            except Exception as e:
+                print(f"[WARN] Chunk scheduler loop error: {e}", flush=True)
+                time.sleep(0.25)
 
     def start(self):
         with self.audio_lock:
@@ -1741,6 +2011,98 @@ class RealtimeEngine:
         except Exception as e:
             return f"Chưa gọi được model AI lúc này ({str(e)[:120]}). Hãy kiểm tra GEMINI_API_KEY trong .env hoặc đăng nhập agy CLI.", "error", round(time.time() - t0, 1)
 
+    def ingest_uploaded_audio(
+        self,
+        raw_bytes: bytes,
+        device_label: str = "Micro Điện thoại",
+        start_ts: str = "",
+        end_ts: str = "",
+        content_type: str = "audio/wav",
+        force: bool = False,
+    ) -> dict:
+        """Accept audio chunk uploaded from a phone browser (16kHz WAV or voice memo file) and enqueue for live transcription."""
+        if not raw_bytes or len(raw_bytes) < 200:
+            return {"ok": False, "queued": False, "error": "Đoạn âm thanh quá ngắn."}
+
+        now_dt = datetime.now()
+        end_label = end_ts.strip() or now_dt.strftime("%H:%M:%S")
+        start_label = start_ts.strip() or (now_dt - timedelta(seconds=10)).strftime("%H:%M:%S")
+        wav_bytes = b""
+        rms = 0.0
+
+        # Case 1: Standard WAV (produced directly by phone Web Audio recorder)
+        if raw_bytes[:4] == b"RIFF":
+            try:
+                with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+                    ch = wf.getnchannels()
+                    rate = wf.getframerate()
+                    sw = wf.getsampwidth()
+                    frames = wf.readframes(wf.getnframes())
+                if sw == 2 and frames:
+                    ds, rms = pcm16_to_16k_mono_samples(
+                        frames, rate, ch, normalize_mic=self.mic_gain_boost
+                    )
+                    wav_bytes = samples_to_wav_bytes(ds)
+            except Exception as e:
+                return {"ok": False, "queued": False, "error": f"Không đọc được file WAV: {e}"}
+        else:
+            # Case 2: Mobile browser file upload / voice memo (.m4a, .webm, .ogg, .mp3) -> convert via ffmpeg
+            ffmpeg_bin = shutil.which("ffmpeg")
+            if not ffmpeg_bin:
+                return {
+                    "ok": False,
+                    "queued": False,
+                    "error": "File không phải WAV và máy tính chưa cài ffmpeg để chuyển đổi định dạng.",
+                }
+            ext = ".webm"
+            ct = (content_type or "").lower()
+            if "mp4" in ct or "m4a" in ct or "aac" in ct:
+                ext = ".m4a"
+            elif "ogg" in ct:
+                ext = ".ogg"
+            elif "mpeg" in ct or "mp3" in ct:
+                ext = ".mp3"
+            in_tmp = None
+            out_tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as fin:
+                    fin.write(raw_bytes)
+                    in_tmp = fin.name
+                out_tmp = in_tmp + ".wav"
+                subprocess.run(
+                    [ffmpeg_bin, "-y", "-i", in_tmp, "-ac", "1", "-ar", str(TARGET_RATE), "-sample_fmt", "s16", out_tmp],
+                    check=True,
+                    capture_output=True,
+                )
+                conv_bytes = open(out_tmp, "rb").read()
+                with wave.open(io.BytesIO(conv_bytes), "rb") as wf:
+                    frames = wf.readframes(wf.getnframes())
+                ds, rms = pcm16_to_16k_mono_samples(frames, TARGET_RATE, 1, normalize_mic=self.mic_gain_boost)
+                wav_bytes = samples_to_wav_bytes(ds)
+            except Exception as e:
+                return {"ok": False, "queued": False, "error": f"Lỗi chuyển đổi âm thanh trên server: {str(e)[:100]}"}
+            finally:
+                for p in (in_tmp, out_tmp):
+                    if p and os.path.exists(p):
+                        try:
+                            os.remove(p)
+                        except Exception:
+                            pass
+
+        if not wav_bytes:
+            return {"ok": False, "queued": False, "error": "Không trích xuất được dữ liệu âm thanh."}
+
+        if not force and rms < 22.0:
+            return {"ok": True, "queued": False, "rms": round(rms, 1), "reason": "silence"}
+
+        with self.lock:
+            cdir = self.chunks_dir
+        wav_path = os.path.join(cdir, f"phone_{now_dt.strftime('%H%M%S_%f')[:10]}.wav")
+        clean_dev = sanitize_text(device_label or "Micro Điện thoại")[:22]
+        self.task_q.put((start_label, end_label, clean_dev, wav_bytes, wav_path, rms))
+        self.broadcast("status", {"status": f"Đã nhận đoạn từ {clean_dev} ({start_label} - {end_label})..."})
+        return {"ok": True, "queued": True, "rms": round(rms, 1), "device": clean_dev}
+
 
 ENGINE = RealtimeEngine()
 
@@ -1750,7 +2112,7 @@ class QuietThreadingHTTPServer(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         exc_type = sys.exc_info()[0]
-        if exc_type in (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        if exc_type in (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, ssl.SSLError, TimeoutError, OSError):
             return
         super().handle_error(request, client_address)
 
@@ -1758,6 +2120,14 @@ class QuietThreadingHTTPServer(ThreadingHTTPServer):
 class AppHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
+
+    def _send_bytes(self, raw: bytes, content_type: str, cache_control: str = "no-store"):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", cache_control)
+        self.end_headers()
+        self.wfile.write(raw)
 
     def _send_json(self, obj, code=200):
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -1767,6 +2137,67 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(raw)
+
+    def _build_network_payload(self) -> dict:
+        lan_list = discover_lan_ips()
+        urls = []
+        tunnel_url = TUNNEL.url
+        if tunnel_url:
+            urls.append(
+                {
+                    "id": "tunnel",
+                    "label": "Cloudflare 4G / Internet (HTTPS chuẩn)",
+                    "url": tunnel_url,
+                    "https": True,
+                    "supports_phone_mic": True,
+                    "recommended": True,
+                }
+            )
+        for idx, item in enumerate(lan_list):
+            ip = item["ip"]
+            lbl = item["label"]
+            if HTTPS_RUNTIME["enabled"]:
+                urls.append(
+                    {
+                        "id": f"https_{idx}",
+                        "label": f"{lbl} · HTTPS (Mở được Micro ĐT)",
+                        "url": f"https://{ip}:{HTTPS_RUNTIME['port']}",
+                        "https": True,
+                        "supports_phone_mic": True,
+                        "recommended": (not tunnel_url and idx == 0),
+                    }
+                )
+            urls.append(
+                {
+                    "id": f"http_{idx}",
+                    "label": f"{lbl} · HTTP (Xem & điều khiển nhanh)",
+                    "url": f"http://{ip}:{PORT}",
+                    "https": False,
+                    "supports_phone_mic": False,
+                    "recommended": (not tunnel_url and not HTTPS_RUNTIME["enabled"] and idx == 0),
+                }
+            )
+        if not urls:
+            urls.append(
+                {
+                    "id": "local",
+                    "label": "Localhost",
+                    "url": f"http://127.0.0.1:{PORT}",
+                    "https": False,
+                    "supports_phone_mic": True,
+                    "recommended": True,
+                }
+            )
+        return {
+            "host": HOST,
+            "http_port": PORT,
+            "https_port": HTTPS_RUNTIME["port"],
+            "https_enabled": HTTPS_RUNTIME["enabled"],
+            "lan_ips": lan_list,
+            "has_cloudflared": TUNNEL.has_binary(),
+            "tunnel_url": tunnel_url,
+            "urls": urls,
+        }
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -1799,6 +2230,62 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=3600")
             self.end_headers()
             self.wfile.write(raw)
+            return
+
+        if parsed.path == "/manifest.json":
+            manifest = {
+                "name": "Bs Hiếu - Ung bướu Buôn Ma Thuột",
+                "short_name": "Bs Hiếu UB",
+                "description": "Trợ lý AI chép lời cuộc họp trực tiếp và Radar phản biện 3 tầng.",
+                "start_url": "/",
+                "scope": "/",
+                "display": "standalone",
+                "orientation": "any",
+                "background_color": "#FAF7F0",
+                "theme_color": "#FAF7F0",
+                "icons": [
+                    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+                    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+                ],
+            }
+            self._send_bytes(json.dumps(manifest, ensure_ascii=False).encode("utf-8"), "application/manifest+json; charset=utf-8")
+            return
+
+        if parsed.path == "/sw.js":
+            sw_js = (
+                "self.addEventListener('install', () => self.skipWaiting());\n"
+                "self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n"
+                "self.addEventListener('fetch', (e) => {\n"
+                "  const u = new URL(e.request.url);\n"
+                "  if (u.pathname.startsWith('/api/') || u.pathname === '/events') return;\n"
+                "});\n"
+            )
+            self._send_bytes(sw_js.encode("utf-8"), "application/javascript; charset=utf-8")
+            return
+
+        if parsed.path in ("/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"):
+            fname = "minhdo-app-icon-192.png" if parsed.path == "/icon-192.png" else "minhdo-app-icon-512.png"
+            icon_path = os.path.join(RES_DIR, "assets", fname)
+            if not os.path.exists(icon_path):
+                icon_path = os.path.join(RES_DIR, "assets", "minhdo-favicon.png")
+            if os.path.exists(icon_path):
+                self._send_bytes(open(icon_path, "rb").read(), "image/png", cache_control="public, max-age=86400")
+                return
+            self.send_error(404)
+            return
+
+        if parsed.path == "/api/network":
+            self._send_json(self._build_network_payload())
+            return
+
+        if parsed.path == "/api/qr":
+            qs = parse_qs(parsed.query)
+            target_url = (qs.get("url") or [""])[0].strip()
+            if not target_url:
+                net = self._build_network_payload()
+                target_url = net["urls"][0]["url"] if net["urls"] else f"http://127.0.0.1:{PORT}"
+            svg = generate_qr_svg(target_url)
+            self._send_bytes(svg.encode("utf-8"), "image/svg+xml; charset=utf-8")
             return
 
         if parsed.path == "/api/state":
@@ -1892,11 +2379,45 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         length = int(self.headers.get("Content-Length", "0") or "0")
+
+        # Binary audio upload from Mobile Phone Microphone (bypass JSON parse!)
+        if parsed.path == "/api/audio/upload":
+            if length <= 0 or length > 25 * 1024 * 1024:
+                self._send_json({"ok": False, "error": "Kích thước đoạn âm thanh không hợp lệ (tối đa 25MB)."}, code=400)
+                return
+            raw_audio = self.rfile.read(length)
+            dev_name = self.headers.get("X-Device-Name", "Micro Điện thoại")
+            start_ts = self.headers.get("X-Start-Ts", "")
+            end_ts = self.headers.get("X-End-Ts", "")
+            force_flag = self.headers.get("X-Force", "0") == "1"
+            ctype = self.headers.get("Content-Type", "audio/wav")
+            res = ENGINE.ingest_uploaded_audio(
+                raw_audio,
+                device_label=dev_name,
+                start_ts=start_ts,
+                end_ts=end_ts,
+                content_type=ctype,
+                force=force_flag,
+            )
+            self._send_json(res, code=200 if res.get("ok") else 400)
+            return
+
         body = self.rfile.read(length) if length > 0 else b"{}"
         try:
             data = json.loads(body.decode("utf-8")) if body else {}
         except Exception:
             data = {}
+
+        if parsed.path == "/api/tunnel/start":
+            res = TUNNEL.start(PORT)
+            res["network"] = self._build_network_payload()
+            self._send_json(res)
+            return
+
+        if parsed.path == "/api/tunnel/stop":
+            TUNNEL.stop()
+            self._send_json({"ok": True, "network": self._build_network_payload()})
+            return
 
         if parsed.path == "/api/toggle":
             ENGINE.running = bool(data.get("running", not ENGINE.running))
@@ -2057,7 +2578,34 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ENGINE.start()
     server = QuietThreadingHTTPServer((HOST, PORT), AppHandler)
-    print(f"[APP] Bs Hieu Oncology Meeting Assistant dang chay tai: http://{HOST}:{PORT}", flush=True)
+
+    # Start companion HTTPS server for Mobile Phone Microphone (getUserMedia requires Secure Context!)
+    https_server = None
+    lan_items = discover_lan_ips()
+    lan_ips = [x["ip"] for x in lan_items]
+    if HTTPS_PORT > 0:
+        cert_path, key_path = ensure_local_tls_cert(lan_ips)
+        if cert_path and key_path:
+            try:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
+                https_server = QuietThreadingHTTPServer((HOST, HTTPS_PORT), AppHandler)
+                https_server.socket = ctx.wrap_socket(https_server.socket, server_side=True)
+                HTTPS_RUNTIME["enabled"] = True
+                HTTPS_RUNTIME["port"] = HTTPS_PORT
+                threading.Thread(target=https_server.serve_forever, daemon=True).start()
+            except Exception as e:
+                HTTPS_RUNTIME["enabled"] = False
+                print(f"[WARN] Khong the bat HTTPS cong {HTTPS_PORT}: {e}", flush=True)
+
+    print(f"[APP] Bs Hieu Oncology Meeting Assistant v5.2 dang chay tai: http://127.0.0.1:{PORT}", flush=True)
+    for item in lan_items:
+        ip = item["ip"]
+        lbl = item["label"]
+        if HTTPS_RUNTIME["enabled"]:
+            print(f"[MOBILE:{lbl}] HTTPS (mo duoc Micro DT): https://{ip}:{HTTPS_PORT} | HTTP: http://{ip}:{PORT}", flush=True)
+        else:
+            print(f"[MOBILE:{lbl}] HTTP: http://{ip}:{PORT}", flush=True)
     print(f"[APP] OS: {platform.system()} | Audio backend: {AUDIO_BACKEND} | Mode: {ENGINE.audio_mode} (Loa: {len(ENGINE.speaker_devices)}, Micro: {len(ENGINE.mic_devices)})", flush=True)
     print(f"[APP] Transcript phien nay: {ENGINE.transcript_txt}", flush=True)
     print(f"[APP] Audio STT: {ENGINE.model_name} | Copilot: {ENGINE.copilot_engine}", flush=True)
@@ -2066,8 +2614,15 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        TUNNEL.stop()
         ENGINE.shutdown()
         server.server_close()
+        if https_server is not None:
+            try:
+                https_server.shutdown()
+                https_server.server_close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

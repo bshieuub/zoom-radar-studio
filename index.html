@@ -2,8 +2,15 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Bs Hiếu UB" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#FAF7F0" id="metaThemeColor" />
   <title>Bs Hiếu - Ung bướu Buôn Ma Thuột</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="icon" type="image/svg+xml" href="/assets/bs-hieu-oncology-icon.svg" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1216,18 +1223,508 @@
     body.theme-warroom .toast { background: #0EA5E9; color: #FFFFFF; }
     body.theme-warroom .field select option, body.theme-warroom .quick-mic-sel option { background: #0E1319; color: #E6EDF3; }
 
+    /* ============================================================
+       MOBILE QR CONNECT MODAL (Desktop & Mobile)
+       ============================================================ */
+    .qr-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 140;
+    }
+    .qr-modal-backdrop.open { display: flex; }
+    .qr-modal {
+      width: 470px;
+      max-width: 96vw;
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: var(--sb-bg);
+      border: 1px solid var(--sb-cline);
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+      display: flex;
+      flex-direction: column;
+    }
+    .qr-modal-head {
+      padding: 15px 18px;
+      background: var(--sb-bg2);
+      border-bottom: 1px solid var(--sb-divider);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .qr-modal-head h3 { font-family: var(--font-display); font-size: 15.5px; font-weight: 800; color: var(--sb-text); }
+    .qr-modal-body { padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 13px; }
+    .qr-url-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .qr-url-tab {
+      border: 1px solid var(--sb-cline);
+      background: var(--sb-card);
+      color: var(--sb-text-2);
+      font-family: var(--font-display);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .qr-url-tab.active {
+      background: var(--sb-son);
+      border-color: var(--sb-son);
+      color: var(--sb-son-ink);
+    }
+    .qr-box-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: #FFFFFF;
+      border: 1px solid var(--sb-cline);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .qr-svg-wrap {
+      width: 210px;
+      height: 210px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+      .qr-svg-wrap img, .qr-svg-wrap svg { width: 100%; height: 100%; display: block; object-fit: contain; }
+    .qr-url-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--sb-soft);
+      border: 1px solid var(--sb-cline);
+      border-radius: 10px;
+      padding: 7px 10px;
+    }
+    .qr-url-code {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sb-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .qr-note-box {
+      background: var(--sb-card);
+      border: 1px solid var(--sb-cline);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--sb-text-2);
+      line-height: 1.5;
+    }
+    .qr-note-box b { color: var(--sb-text); }
+
+    /* ============================================================
+       MOBILE PWA CHROME (Hidden on Desktop > 768px)
+       ============================================================ */
+    .mob-header,
+    .mob-tabbar,
+    .mob-mic-bar,
+    .mob-control-pane { display: none; }
+
+    /* Phone Mic Recorder Card (used on Mobile Live & Control views) */
+    .pmic-card {
+      background: var(--sb-card);
+      border: 1px solid var(--sb-cline);
+      border-radius: 14px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .pmic-card.recording {
+      border-color: #0D9488;
+      box-shadow: 0 0 0 1px rgba(13, 148, 136, 0.3);
+    }
+    .pmic-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .pmic-title {
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--sb-text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .pmic-sub { font-size: 11.8px; color: var(--sb-muted); line-height: 1.4; }
+    .pmic-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pmic-btn-main {
+      flex: 1;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--sb-son);
+      background: var(--sb-son);
+      color: var(--sb-son-ink);
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 0 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .pmic-btn-main.rec-active {
+      background: #DC2626;
+      border-color: #DC2626;
+      color: #FFFFFF;
+    }
+    .pmic-btn-sub {
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--sb-cline);
+      background: var(--sb-bg);
+      color: var(--sb-text);
+      font-family: var(--font-display);
+      font-size: 12.8px;
+      font-weight: 700;
+      padding: 0 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .pmic-https-warn {
+      background: var(--sb-warn-bg);
+      border: 1px solid var(--sb-cline);
+      border-left: 3px solid var(--sb-warn);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12px;
+      color: var(--sb-text-2);
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
     @media (max-width: 1120px) {
       body.theme-warroom .sb-grid { grid-template-columns: 1fr 1.1fr; }
       body.theme-warroom .sb-pane.col3 { display: none; }
     }
-    @media (max-width: 920px) {
+    @media (max-width: 920px) and (min-width: 769px) {
       .sb-side { width: 196px; }
       .sb-grid { grid-template-columns: 1fr !important; grid-template-rows: 1fr 1.2fr; }
       .sb-pane.right { border-left: none; border-top: 1px solid var(--sb-divider); }
     }
+
+    /* ============================================================
+       TRUE MOBILE PWA LAYOUT (<= 768px · iPhone & Android)
+       ============================================================ */
+    @media (max-width: 768px) {
+      html, body {
+        width: 100%;
+        max-width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      body {
+        flex-direction: column;
+      }
+      .sb-side { display: none !important; }
+      .sb-workspace {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+      }
+
+      /* Mobile Sticky Header */
+      .mob-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        max-width: 100vw;
+        padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+        background: var(--sb-bg2);
+        border-bottom: 1px solid var(--sb-divider);
+        flex-shrink: 0;
+        z-index: 30;
+      }
+      .mob-head-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .mob-logo { height: 22px; width: auto; flex-shrink: 0; }
+      .mob-logo.logo-dark { display: block; }
+      .mob-logo.logo-white { display: none; }
+      body.theme-warroom .mob-logo.logo-dark { display: none; }
+      body.theme-warroom .mob-logo.logo-white { display: block; }
+      .mob-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: var(--sb-card);
+        border: 1px solid var(--sb-cline);
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--sb-text-2);
+        max-width: 138px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mob-head-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .mob-radar-btn {
+        min-height: 36px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--sb-son);
+        background: var(--sb-son);
+        color: var(--sb-son-ink);
+        font-family: var(--font-display);
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .mob-icon-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid var(--sb-cline);
+        background: var(--sb-card);
+        color: var(--sb-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+
+      /* Top Ask Bar: only visible when on Radar tab on mobile */
+      .sb-toprow,
+      body.theme-warroom .sb-toprow {
+        display: none;
+        height: auto;
+        padding: 8px 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      body.mob-tab-radar .sb-toprow,
+      body.theme-warroom.mob-tab-radar .sb-toprow { display: flex; }
+      .sb-ask-wrap { max-width: none; padding: 5px 6px 5px 11px; }
+      .sb-ask-wrap input { font-size: 14px; }
+      .sb-top-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .sb-top-actions .sb-btn { justify-content: center; min-height: 38px; font-size: 12px; padding: 0 10px; }
+
+      /* Main Single-Pane Tabbed Container */
+      .sb-grid,
+      body.theme-macos .sb-grid,
+      body.theme-warroom .sb-grid {
+        display: flex !important;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        padding: 0 !important;
+        gap: 0 !important;
+        overflow: hidden;
+      }
+      .sb-pane,
+      body.theme-macos .sb-pane,
+      body.theme-warroom .sb-pane.col3 {
+        display: none !important;
+        flex: 1;
+        min-height: 0;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+      body.mob-tab-live #paneTranscript { display: flex !important; }
+      body.mob-tab-radar #paneRadar { display: flex !important; }
+      body.mob-tab-memory #warroomCol3 { display: flex !important; }
+      body.mob-tab-control #paneControl { display: flex !important; }
+
+      .sb-pane-head { padding: 10px 12px 8px; }
+      .sb-pane-tools { width: 100%; justify-content: space-between; }
+      .sb-search-sm { width: 108px; font-size: 12.5px; }
+      .stream { padding: 8px 14px 20px; }
+      .spk-line { font-size: 15px; line-height: 1.56; }
+      .radar-feed { padding: 10px 12px 20px; gap: 12px; }
+      .q-row { padding: 12px 13px; }
+      .q-text { font-size: 14.5px; line-height: 1.5; }
+      .topic-strip { padding: 9px 12px; }
+
+      /* Mobile Live Phone Mic Bar docked inside Transcript tab */
+      .mob-mic-bar {
+        display: block;
+        padding: 8px 12px;
+        background: var(--sb-bg2);
+        border-bottom: 1px solid var(--sb-divider);
+        flex-shrink: 0;
+      }
+      .mob-mic-mini {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .mob-mic-mini-btn {
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 999px;
+        border: 1px solid var(--sb-son);
+        background: var(--sb-son);
+        color: var(--sb-son-ink);
+        font-family: var(--font-display);
+        font-size: 12.5px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .mob-mic-mini-btn.rec-active {
+        background: #DC2626;
+        border-color: #DC2626;
+        color: #FFFFFF;
+      }
+      .mob-mic-mini-vu {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .mob-mic-mini-lbl {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--sb-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Mobile Control Deck (Tab 4) */
+      .mob-control-pane {
+        flex-direction: column;
+        overflow-y: auto;
+        padding: 12px 14px 28px;
+        gap: 14px;
+        background: var(--sb-bg);
+      }
+      .mob-ctrl-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .mob-ctrl-h {
+        font-family: var(--font-display);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--sb-cyan-ink);
+      }
+      .mob-ctrl-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .mob-ctrl-btn {
+        min-height: 44px;
+        border-radius: 12px;
+        border: 1px solid var(--sb-cline);
+        background: var(--sb-card);
+        color: var(--sb-text);
+        font-family: var(--font-display);
+        font-size: 12.8px;
+        font-weight: 700;
+        padding: 8px 10px;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      /* Fixed Bottom 4-Tab Bar */
+      .mob-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: var(--sb-bg2);
+        border-top: 1px solid var(--sb-divider);
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+        flex-shrink: 0;
+        z-index: 40;
+      }
+      .mob-tab-btn {
+        position: relative;
+        border: none;
+        background: transparent;
+        color: var(--sb-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 5px 4px;
+        border-radius: 10px;
+        font-family: var(--font-display);
+        font-size: 10.8px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .mob-tab-btn svg { width: 20px; height: 20px; }
+      .mob-tab-btn.active {
+        color: var(--sb-cyan-ink);
+        background: var(--sb-soft);
+      }
+      .mob-badge {
+        position: absolute;
+        top: 2px;
+        right: calc(50% - 22px);
+        min-width: 17px;
+        height: 17px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: var(--sb-son);
+        color: var(--sb-son-ink);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .mob-badge.hidden { display: none; }
+      .toast { bottom: calc(74px + env(safe-area-inset-bottom)); }
+      .drawer { width: 100vw; max-width: 100vw; }
+    }
   </style>
 </head>
-<body class="theme-cream">
+<body class="theme-cream mob-tab-live">
   <!-- LEFT SIDEBAR -->
   <aside class="sb-side">
     <div>
@@ -1236,7 +1733,7 @@
         <img class="custom-brand-logo logo-white" src="/assets/bs-hieu-oncology-white.svg" alt="Bs Hiếu - Ung bướu Buôn Ma Thuột" />
         <div class="sb-brand-sub">
           <span>Ung bướu Buôn Ma Thuột</span>
-          <span class="sb-ver">v5.1</span>
+          <span class="sb-ver">v5.2</span>
         </div>
       </div>
 
@@ -1301,6 +1798,15 @@
           </span>
         </button>
 
+        <button class="sb-sitem" onclick="openMobileModal()">
+          <span class="sb-sitem-left">
+            <span class="sb-schev">›</span>
+            <svg class="sb-sico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+            <span>Mở trên Điện thoại (QR)</span>
+          </span>
+          <span class="sb-sbadge accent">Mobile</span>
+        </button>
+
         <div class="sb-section-lbl">Giao diện (6 Mẫu)</div>
         <div class="theme-grid">
           <button class="theme-chip active" data-theme="cream" onclick="setTheme('cream')">
@@ -1356,6 +1862,25 @@
 
   <!-- MAIN WORKSPACE -->
   <div class="sb-workspace">
+    <!-- MOBILE STICKY HEADER (<= 768px only) -->
+    <header class="mob-header">
+      <div class="mob-head-left">
+        <img class="mob-logo logo-dark" id="mobLogoDark" alt="minhdo" />
+        <img class="mob-logo logo-white" id="mobLogoWhite" alt="minhdo" />
+        <span class="mob-status-pill">
+          <span class="live-dot" id="mobLiveDot"></span>
+          <span id="mobSourceLbl">Loa</span>
+          <span id="mobDur">00:00</span>
+        </span>
+      </div>
+      <div class="mob-head-right">
+        <button class="mob-radar-btn" onclick="triggerRadarFromMobile()">Quét Radar</button>
+        <button class="mob-icon-btn" onclick="openDrawer('settings')" aria-label="Cài đặt">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
     <!-- Single Anti-Clutter Top Bar -->
     <header class="sb-toprow">
       <div class="sb-ask-wrap">
@@ -1369,10 +1894,25 @@
       </div>
     </header>
 
-    <!-- Main Multi-Column Canvas (2 cols in Cream/Swiss/macOS, 3 cols in War-Room!) -->
+    <!-- Main Multi-Column Canvas (2 cols in Cream/Swiss/macOS, 3 cols in War-Room, 4 single-pane tabs on Mobile!) -->
     <main class="sb-grid" id="mainGrid">
       <!-- COL 1: LIVE TRANSCRIPT -->
-      <section class="sb-pane">
+      <section class="sb-pane" id="paneTranscript">
+        <!-- Mobile Phone Mic Quick Dock (<= 768px only) -->
+        <div class="mob-mic-bar">
+          <div class="mob-mic-mini">
+            <button class="mob-mic-mini-btn" id="btnMobMicQuick" onclick="togglePhoneMic()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
+              <span id="mobMicQuickLbl">Thu Micro ĐT</span>
+            </button>
+            <button class="mob-icon-btn" id="btnMobMicFlush" style="display:none;width:auto;padding:0 10px;font-family:var(--font-display);font-size:11.5px;font-weight:700;" onclick="flushPhoneMicNow()">Gửi ngay</button>
+            <div class="mob-mic-mini-vu">
+              <div class="mob-mic-mini-lbl" id="mobMicMiniStat">Đang đồng bộ trực tiếp với máy tính</div>
+              <div class="vu-track"><div class="vu-fill" id="mobVuFill"></div></div>
+            </div>
+          </div>
+        </div>
+
         <div class="sb-pane-head">
           <span class="sb-eyebrow">01 · Hội thoại trực tiếp</span>
           <div class="sb-pane-tools">
@@ -1394,7 +1934,7 @@
       </section>
 
       <!-- COL 2: LIVE RADAR & COUNTER-QUESTIONS -->
-      <section class="sb-pane right">
+      <section class="sb-pane right" id="paneRadar">
         <div class="sb-pane-head">
           <span class="sb-eyebrow">02 · Radar phản biện realtime</span>
           <div class="sb-pane-tools">
@@ -1422,7 +1962,7 @@
         </div>
       </section>
 
-      <!-- COL 3: WAR-ROOM LIVE CLAIMS & UNRESOLVED MEMORY (Visible in 09 War-Room!) -->
+      <!-- COL 3: WAR-ROOM LIVE CLAIMS & UNRESOLVED MEMORY (Visible in 09 War-Room & Mobile Tab 3!) -->
       <section class="sb-pane col3" id="warroomCol3">
         <div class="sb-pane-head">
           <span class="sb-eyebrow">03 · Cam kết &amp; Điểm chưa chốt</span>
@@ -1432,7 +1972,126 @@
           <div style="color:var(--sb-muted);font-size:12.5px;">Đang tổng hợp ký ức cuộc họp...</div>
         </div>
       </section>
+
+      <!-- MOBILE TAB 4: CONTROL DECK (Phone Mic + Remote Laptop Control + 6 Themes) -->
+      <section class="sb-pane mob-control-pane" id="paneControl">
+        <div class="mob-ctrl-section">
+          <div class="mob-ctrl-h">Thu âm trực tiếp bằng Micro Điện thoại</div>
+          <div class="pmic-card" id="pmicCard">
+            <div class="pmic-top">
+              <div class="pmic-title">
+                <span class="live-dot mic-mode paused" id="pmicDot"></span>
+                <span id="pmicTitleTxt">Micro Điện thoại: Sẵn sàng</span>
+              </div>
+              <span class="sb-dur" id="pmicClock">00:00</span>
+            </div>
+            <div class="vu-track"><div class="vu-fill" id="pmicVuFill"></div></div>
+            <div class="pmic-sub" id="pmicSubTxt">Đặt điện thoại lên bàn họp, bấm bắt đầu để thu trực tiếp từng câu nói và gửi về AI chép lời + bật Radar realtime.</div>
+            <div class="pmic-https-warn" id="pmicHttpsWarn" style="display:none;">
+              <div><b>Lưu ý bảo mật trình duyệt điện thoại:</b> Để thu âm trực tiếp liên tục bằng micro điện thoại, cần mở bằng link <b>HTTPS</b> (hoặc gửi nhanh file ghi âm bên dưới).</div>
+              <a class="pmic-btn-sub" id="pmicHttpsLink" href="#" style="text-decoration:none;border-color:var(--sb-son);">Mở link HTTPS để dùng Micro ĐT</a>
+            </div>
+            <div class="pmic-actions">
+              <button class="pmic-btn-main" id="btnPmicMain" onclick="togglePhoneMic()">Bắt đầu thu Micro ĐT</button>
+              <button class="pmic-btn-sub" id="btnPmicFlush" style="display:none;" onclick="flushPhoneMicNow()">Gửi đoạn ngay</button>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px solid var(--sb-divider);">
+              <span style="font-size:11.5px;color:var(--sb-muted);">Hoặc ghi nhanh / tải file ghi âm có sẵn:</span>
+              <label class="mem-done-btn" style="cursor:pointer;padding:6px 11px;font-size:11.5px;">
+                Ghi / Chọn file
+                <input type="file" id="mobAudioFileInput" accept="audio/*" capture="microphone" style="display:none;" onchange="uploadMobileAudioFile(this)" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="mob-ctrl-section">
+          <div class="mob-ctrl-h">Điều khiển nguồn thu trên Máy tính</div>
+          <div class="audio-mode-bar" role="group" aria-label="Nguồn âm thanh máy tính">
+            <button class="audio-mode-btn active" data-amode="speaker" onclick="setAudioMode('speaker')">Loa Zoom</button>
+            <button class="audio-mode-btn" data-amode="mic" onclick="setAudioMode('mic')">Micro Máy</button>
+            <button class="audio-mode-btn" data-amode="hybrid" onclick="setAudioMode('hybrid')">Cả 2</button>
+          </div>
+          <div class="mob-ctrl-grid">
+            <button class="mob-ctrl-btn" id="btnToggleMob" onclick="toggleCapture()">Tạm dừng máy</button>
+            <button class="mob-ctrl-btn" onclick="runAnalyze('all'); setMobileTab('radar');">Tóm tắt buổi</button>
+            <button class="mob-ctrl-btn" onclick="startNewSession()">Phiên họp mới</button>
+            <a class="mob-ctrl-btn" href="/api/export">Xuất file .MD</a>
+          </div>
+        </div>
+
+        <div class="mob-ctrl-section">
+          <div class="mob-ctrl-h">Giao diện (6 Mẫu thủ công)</div>
+          <div class="theme-grid">
+            <button class="theme-chip active" data-theme="cream" onclick="setTheme('cream')"><span class="t-swatch" style="background:#FAF7F0;border-color:#D3B073;"></span>01 Cream</button>
+            <button class="theme-chip" data-theme="granola" onclick="setTheme('granola')"><span class="t-swatch" style="background:#FFFFFF;border-color:#0095F6;"></span>02 Paper</button>
+            <button class="theme-chip" data-theme="swiss" onclick="setTheme('swiss')"><span class="t-swatch" style="background:#FFFFFF;border-color:#111111;"></span>05 Swiss</button>
+            <button class="theme-chip" data-theme="macos" onclick="setTheme('macos')"><span class="t-swatch" style="background:#EFF2F6;border-color:#007AFF;"></span>06 macOS</button>
+            <button class="theme-chip" data-theme="briefing" onclick="setTheme('briefing')"><span class="t-swatch" style="background:#FBF5EE;border-color:#0F2942;"></span>08 FT</button>
+            <button class="theme-chip" data-theme="warroom" onclick="setTheme('warroom')"><span class="t-swatch" style="background:#0B0F14;border-color:#0EA5E9;"></span>09 War</button>
+          </div>
+        </div>
+
+        <div class="mob-ctrl-section">
+          <div class="mob-ctrl-grid">
+            <button class="mob-ctrl-btn" onclick="openDrawer('settings')">Cài đặt đầy đủ</button>
+            <button class="mob-ctrl-btn" onclick="openMobileModal()">Mã QR kết nối</button>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <!-- MOBILE FIXED BOTTOM 4-TAB BAR (<= 768px only) -->
+    <nav class="mob-tabbar" aria-label="Điều hướng di động">
+      <button class="mob-tab-btn active" id="mtab-live" onclick="setMobileTab('live')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Hội thoại</span>
+        <span class="mob-badge hidden" id="mobSegBadge">0</span>
+      </button>
+      <button class="mob-tab-btn" id="mtab-radar" onclick="setMobileTab('radar')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l5-5"/></svg>
+        <span>Radar</span>
+        <span class="mob-badge hidden" id="mobRadarBadge">!</span>
+      </button>
+      <button class="mob-tab-btn" id="mtab-memory" onclick="setMobileTab('memory')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Ký ức</span>
+        <span class="mob-badge hidden" id="mobMemBadge">0</span>
+      </button>
+      <button class="mob-tab-btn" id="mtab-control" onclick="setMobileTab('control')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
+        <span>Micro &amp; App</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MOBILE QR CONNECT MODAL -->
+  <div class="qr-modal-backdrop" id="qrModalBackdrop" onclick="if(event.target===this) closeMobileModal()">
+    <div class="qr-modal">
+      <div class="qr-modal-head">
+        <h3>Mở Zoom Radar Studio trên Điện thoại</h3>
+        <button class="drawer-close" onclick="closeMobileModal()">×</button>
+      </div>
+      <div class="qr-modal-body">
+        <div class="qr-url-tabs" id="qrUrlTabs"></div>
+        <div class="qr-box-center">
+          <div class="qr-svg-wrap" id="qrSvgWrap">Đang tạo mã QR...</div>
+          <div class="qr-url-row">
+            <span class="qr-url-code" id="qrUrlText">...</span>
+            <button class="mem-done-btn" onclick="copyQrUrl()">Copy link</button>
+          </div>
+        </div>
+        <div class="qr-note-box" id="qrGuideBox">
+          <div><b>1. Quét mã QR bằng Camera iPhone hoặc Android</b> (cùng mạng Wi-Fi hoặc Tailscale với máy tính).</div>
+          <div><b>2. Thu trực tiếp bằng Micro điện thoại:</b> Chọn tab <b>HTTPS</b>, khi trình duyệt hiện cảnh báo chứng chỉ nội bộ chỉ cần bấm <i>Nâng cao -> Tiếp tục truy cập</i> 1 lần duy nhất.</div>
+          <div><b>3. Cài như App thật (PWA):</b> Trên Safari iPhone bấm <i>Chia sẻ -> Thêm vào Màn hình chính</i>; trên Chrome Android bấm <i>Cài đặt ứng dụng</i>.</div>
+        </div>
+        <div id="qrTunnelBox" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span style="font-size:11.8px;color:var(--sb-muted);" id="qrTunnelInfo">Dùng qua 4G/5G mọi nơi bằng Cloudflare Tunnel miễn phí:</span>
+          <button class="sb-mini-btn" style="flex:0 0 auto;padding:6px 12px;" id="btnTunnelToggle" onclick="toggleCloudflareTunnel()">Bật link 4G</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- DRAWER BACKDROP -->
@@ -1715,6 +2374,15 @@
       warroom: '09 · CTO War-Room 3 Cột'
     };
 
+    const THEME_COLORS = {
+      cream: '#FAF7F0',
+      granola: '#FFFFFF',
+      swiss: '#FFFFFF',
+      macos: '#EFF2F6',
+      briefing: '#FBF5EE',
+      warroom: '#0B0F14'
+    };
+
     function setTheme(name, silent) {
       if (!THEME_NAMES[name]) name = 'cream';
       document.body.classList.remove('theme-cream', 'theme-granola', 'theme-swiss', 'theme-macos', 'theme-briefing', 'theme-warroom');
@@ -1724,8 +2392,26 @@
       });
       const sel = document.getElementById('selThemeDrawer');
       if (sel) sel.value = name;
+      const metaTc = document.getElementById('metaThemeColor');
+      if (metaTc && THEME_COLORS[name]) metaTc.setAttribute('content', THEME_COLORS[name]);
       try { localStorage.setItem('bshieu_oncology_theme', name); } catch (e) {}
       if (!silent) showToast('Giao diện: ' + THEME_NAMES[name]);
+    }
+
+    function safeCopyText(txt) {
+      if (!txt) return;
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+        return;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
     }
 
     function openDrawer(which) {
@@ -1919,9 +2605,11 @@
 
     function updateDurationLabel() {
       const durEl = document.getElementById('sessionDur');
+      const mobDur = document.getElementById('mobDur');
       const sumLbl = document.getElementById('summaryLabel');
       if (allSegments.length < 2) {
         if (durEl) durEl.textContent = '00:00';
+        if (mobDur) mobDur.textContent = '00:00';
         if (sumLbl) sumLbl.textContent = 'Tóm tắt toàn buổi';
         return;
       }
@@ -1932,7 +2620,9 @@
       const diff = Math.max(0, toSec(allSegments[allSegments.length - 1].end) - toSec(allSegments[0].start));
       const h = Math.floor(diff / 3600);
       const m = Math.floor((diff % 3600) / 60);
-      if (durEl) durEl.textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      const durStr = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      if (durEl) durEl.textContent = durStr;
+      if (mobDur) mobDur.textContent = durStr;
       const mins = Math.round(diff / 60);
       if (sumLbl) {
         if (mins < 2) sumLbl.textContent = 'Tóm tắt toàn buổi';
@@ -1948,6 +2638,11 @@
       const resolved = mem.resolved_points || [];
       document.getElementById('memTopicLine').textContent = mem.current_topic || 'Đang theo dõi chủ đề cuộc họp...';
       document.getElementById('memOpenCount').textContent = String(openList.length);
+      const mobMem = document.getElementById('mobMemBadge');
+      if (mobMem) {
+        mobMem.textContent = String(openList.length);
+        mobMem.classList.toggle('hidden', openList.length === 0);
+      }
 
       let html = '';
       html += '<div class="blk-label warn" style="margin-top:0;">Điểm chưa chốt / cần soi (' + openList.length + ')</div>';
@@ -2095,7 +2790,7 @@
       }
       const txt = el.getAttribute('data-q') || '';
       if (!txt) return;
-      navigator.clipboard.writeText(txt);
+      safeCopyText(txt);
       const hint = el.querySelector('.q-hint');
       if (hint) {
         hint.textContent = 'Đã copy ✓';
@@ -2110,6 +2805,10 @@
       if (welcome) welcome.remove();
       feed.prepend(buildRadarCardEl(card));
       while (feed.children.length > 30) feed.removeChild(feed.lastChild);
+      if (currentMobileTab !== 'radar') {
+        const b = document.getElementById('mobRadarBadge');
+        if (b) b.classList.remove('hidden');
+      }
     }
 
     function setRadarView(mode, btn) {
@@ -2149,7 +2848,7 @@
       const box = btn.closest('.radar-card');
       const txt = box ? (box.getAttribute('data-plain') || '') : '';
       if (!txt) return;
-      navigator.clipboard.writeText(txt);
+      safeCopyText(txt);
       showToast('Đã copy văn bản sạch!');
     }
 
@@ -2255,6 +2954,7 @@
       const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
       const filtered = allSegments.filter(passesFilter);
       document.getElementById('segCount').textContent = String(allSegments.length);
+      updateMobSegBadge();
       updateDurationLabel();
       box.innerHTML = '';
       if (!filtered.length) {
@@ -2268,6 +2968,7 @@
     function appendSegment(seg) {
       allSegments.push(seg);
       document.getElementById('segCount').textContent = String(allSegments.length);
+      updateMobSegBadge();
       updateDurationLabel();
       if (!passesFilter(seg)) return;
       const box = document.getElementById('streamBox');
@@ -2281,10 +2982,14 @@
     function updateRunUI(running) {
       isRunning = running;
       const dot = document.getElementById('liveDot');
+      const mdot = document.getElementById('mobLiveDot');
       const btn = document.getElementById('btnToggle');
+      const mbtn = document.getElementById('btnToggleMob');
       dot.classList.toggle('paused', !running);
+      if (mdot && !phoneMicActive) mdot.classList.toggle('paused', !running);
       btn.textContent = running ? 'Tạm dừng' : 'Tiếp tục';
       btn.classList.toggle('paused-act', !running);
+      if (mbtn) mbtn.textContent = running ? 'Tạm dừng máy' : 'Tiếp tục máy';
     }
 
     async function startNewSession() {
@@ -2344,23 +3049,467 @@
     function copyOne(id) {
       const seg = allSegments.find(s => s.id === id);
       if (!seg) return;
-      navigator.clipboard.writeText('[' + seg.start + ' - ' + seg.end + '] ' + seg.text);
+      safeCopyText('[' + seg.start + ' - ' + seg.end + '] ' + seg.text);
       showToast('Đã copy đoạn #' + id);
     }
 
     function copyLast(n) {
       const slice = allSegments.slice(-n);
       if (!slice.length) return showToast('Chưa có nội dung');
-      navigator.clipboard.writeText(slice.map(s => '[' + s.start + '] ' + s.text).join('\n\n'));
+      safeCopyText(slice.map(s => '[' + s.start + '] ' + s.text).join('\n\n'));
       showToast('Đã copy ' + slice.length + ' đoạn mới nhất');
     }
 
+    /* ============================================================
+       MOBILE 4-TAB NAVIGATION, QR CONNECT & LIVE PHONE MICROPHONE
+       ============================================================ */
+    let currentMobileTab = 'live';
+    let networkInfoCache = null;
+    let activeQrUrl = '';
+
+    let phoneMicActive = false;
+    let pmicStream = null;
+    let pmicCtx = null;
+    let pmicProc = null;
+    let pmicBuffers = [];
+    let pmicSampleRate = 48000;
+    let pmicChunkStart = 0;
+    let pmicChunkStartTs = '';
+    let pmicLastVoice = 0;
+    let pmicHadVoice = false;
+    let pmicTimerId = null;
+    let pmicSessionStart = 0;
+    let pmicWakeLock = null;
+    let pmicUploading = false;
+
+    function fmtNowHms() {
+      const d = new Date();
+      return [d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join(':');
+    }
+
+    function updateMobSegBadge() {
+      const b = document.getElementById('mobSegBadge');
+      if (!b) return;
+      b.textContent = allSegments.length > 99 ? '99+' : String(allSegments.length);
+      b.classList.toggle('hidden', allSegments.length === 0);
+    }
+
+    function setMobileTab(tab) {
+      currentMobileTab = tab;
+      document.body.classList.remove('mob-tab-live', 'mob-tab-radar', 'mob-tab-memory', 'mob-tab-control');
+      document.body.classList.add('mob-tab-' + tab);
+      ['live', 'radar', 'memory', 'control'].forEach(t => {
+        const btn = document.getElementById('mtab-' + t);
+        if (btn) btn.classList.toggle('active', t === tab);
+      });
+      if (tab === 'radar') {
+        const rb = document.getElementById('mobRadarBadge');
+        if (rb) rb.classList.add('hidden');
+      }
+      if (tab === 'live' && document.getElementById('chkAutoScroll').checked) {
+        const box = document.getElementById('streamBox');
+        if (box) box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    function triggerRadarFromMobile() {
+      setMobileTab('radar');
+      triggerRadarNow('fast');
+    }
+
+    function syncMobileLogos() {
+      const srcDark = document.querySelector('.sb-brand-logo.logo-dark');
+      const srcWhite = document.querySelector('.sb-brand-logo.logo-white');
+      const mDark = document.getElementById('mobLogoDark');
+      const mWhite = document.getElementById('mobLogoWhite');
+      if (srcDark && mDark) mDark.src = srcDark.src;
+      if (srcWhite && mWhite) mWhite.src = srcWhite.src;
+    }
+
+    function checkPhoneMicSecurityBanner() {
+      const warn = document.getElementById('pmicHttpsWarn');
+      const link = document.getElementById('pmicHttpsLink');
+      if (!warn) return;
+      const canLiveMic = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+      if (!canLiveMic) {
+        warn.style.display = 'flex';
+        const httpsPort = (networkInfoCache && networkInfoCache.https_port) ? networkInfoCache.https_port : 8443;
+        if (link) {
+          link.href = 'https://' + window.location.hostname + ':' + httpsPort + '/';
+        }
+      } else {
+        warn.style.display = 'none';
+      }
+    }
+
+    function updatePhoneMicUI(active, statusText) {
+      const card = document.getElementById('pmicCard');
+      const dot = document.getElementById('pmicDot');
+      const mdot = document.getElementById('mobLiveDot');
+      const title = document.getElementById('pmicTitleTxt');
+      const mainBtn = document.getElementById('btnPmicMain');
+      const flushBtn = document.getElementById('btnPmicFlush');
+      const qBtn = document.getElementById('btnMobMicQuick');
+      const qLbl = document.getElementById('mobMicQuickLbl');
+      const qFlush = document.getElementById('btnMobMicFlush');
+      const miniStat = document.getElementById('mobMicMiniStat');
+      const srcLbl = document.getElementById('mobSourceLbl');
+
+      if (card) card.classList.toggle('recording', active);
+      if (dot) dot.classList.toggle('paused', !active);
+      if (mdot) {
+        mdot.classList.toggle('mic-mode', active || currentAudioMode === 'mic');
+        if (active) mdot.classList.remove('paused');
+      }
+      if (title) title.textContent = active ? 'Micro Điện thoại: Đang thu live' : 'Micro Điện thoại: Sẵn sàng';
+      if (mainBtn) {
+        mainBtn.textContent = active ? 'Dừng thu Micro ĐT' : 'Bắt đầu thu Micro ĐT';
+        mainBtn.classList.toggle('rec-active', active);
+      }
+      if (flushBtn) flushBtn.style.display = active ? 'inline-flex' : 'none';
+      if (qBtn) qBtn.classList.toggle('rec-active', active);
+      if (qLbl) qLbl.textContent = active ? 'Dừng Mic ĐT' : 'Thu Micro ĐT';
+      if (qFlush) qFlush.style.display = active ? 'inline-flex' : 'none';
+      if (statusText && miniStat) miniStat.textContent = statusText;
+      if (active && srcLbl) srcLbl.textContent = 'Mic ĐT';
+    }
+
+    function encodeFloatChunksToWav16k(chunks, srcRate) {
+      let totalLen = 0;
+      for (let i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
+      if (!totalLen) return { blob: null, rms: 0 };
+      const merged = new Float32Array(totalLen);
+      let off = 0;
+      for (let i = 0; i < chunks.length; i++) {
+        merged.set(chunks[i], off);
+        off += chunks[i].length;
+      }
+      let sq = 0;
+      for (let i = 0; i < merged.length; i++) sq += merged[i] * merged[i];
+      const rms = Math.sqrt(sq / merged.length);
+
+      const targetRate = 16000;
+      let outLen = merged.length;
+      let samples16;
+      if (srcRate > targetRate) {
+        const ratio = srcRate / targetRate;
+        outLen = Math.max(1, Math.floor(merged.length / ratio));
+        samples16 = new Int16Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const s = Math.max(-1, Math.min(1, merged[Math.min(merged.length - 1, Math.floor(i * ratio))]));
+          samples16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+      } else {
+        samples16 = new Int16Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const s = Math.max(-1, Math.min(1, merged[i]));
+          samples16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+      }
+
+      const dataBytes = samples16.length * 2;
+      const buf = new ArrayBuffer(44 + dataBytes);
+      const view = new DataView(buf);
+      const writeStr = (pos, str) => { for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i)); };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataBytes, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataBytes, true);
+      new Int16Array(buf, 44).set(samples16);
+      return { blob: new Blob([buf], { type: 'audio/wav' }), rms };
+    }
+
+    async function flushPhoneMicChunk(forceSend) {
+      if (!pmicBuffers.length || pmicUploading) return;
+      const snap = pmicBuffers;
+      const startTs = pmicChunkStartTs || fmtNowHms();
+      const endTs = fmtNowHms();
+      pmicBuffers = [];
+      pmicChunkStart = Date.now();
+      pmicChunkStartTs = endTs;
+      pmicHadVoice = false;
+
+      const { blob, rms } = encodeFloatChunksToWav16k(snap, pmicSampleRate);
+      if (!blob) return;
+      if (!forceSend && rms < 0.0035) return;
+
+      pmicUploading = true;
+      const statEl = document.getElementById('mobMicMiniStat');
+      const subEl = document.getElementById('pmicSubTxt');
+      if (statEl) statEl.textContent = 'Đang gửi đoạn ' + startTs + ' về AI...';
+      try {
+        const res = await fetch('/api/audio/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'audio/wav',
+            'X-Device-Name': 'Micro Dien Thoai',
+            'X-Start-Ts': startTs,
+            'X-End-Ts': endTs,
+            'X-Force': forceSend ? '1' : '0'
+          },
+          body: blob
+        });
+        const j = await res.json();
+        if (j.ok && j.queued) {
+          if (statEl) statEl.textContent = 'Đã gửi đoạn ' + endTs + ' · Đang chép lời...';
+          if (subEl) subEl.textContent = 'Đang thu trực tiếp... Vừa gửi đoạn ' + startTs + ' - ' + endTs + ' lên AI.';
+        } else if (j.reason === 'silence') {
+          if (statEl) statEl.textContent = 'Đang lắng nghe Micro Điện thoại...';
+        }
+      } catch (e) {
+        if (statEl) statEl.textContent = 'Lỗi gửi âm thanh: kiểm tra kết nối Wi-Fi';
+      } finally {
+        pmicUploading = false;
+      }
+    }
+
+    async function flushPhoneMicNow() {
+      if (!phoneMicActive) return;
+      showToast('Đang gửi đoạn vừa nói lên AI...');
+      await flushPhoneMicChunk(true);
+    }
+
+    async function stopPhoneMic() {
+      if (phoneMicActive) {
+        await flushPhoneMicChunk(true);
+      }
+      phoneMicActive = false;
+      if (pmicTimerId) { clearInterval(pmicTimerId); pmicTimerId = null; }
+      if (pmicProc) { try { pmicProc.disconnect(); } catch (e) {} pmicProc = null; }
+      if (pmicCtx) { try { await pmicCtx.close(); } catch (e) {} pmicCtx = null; }
+      if (pmicStream) {
+        try { pmicStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        pmicStream = null;
+      }
+      if (pmicWakeLock) { try { await pmicWakeLock.release(); } catch (e) {} pmicWakeLock = null; }
+      pmicBuffers = [];
+      const vf = document.getElementById('pmicVuFill');
+      if (vf) vf.style.width = '3%';
+      const clk = document.getElementById('pmicClock');
+      if (clk) clk.textContent = '00:00';
+      updatePhoneMicUI(false, 'Đã dừng thu Micro Điện thoại');
+    }
+
+    async function startPhoneMic() {
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        checkPhoneMicSecurityBanner();
+        setMobileTab('control');
+        showToast('Cần mở link HTTPS để bật Micro điện thoại trực tiếp');
+        return;
+      }
+      try {
+        pmicStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        const AC = window.AudioContext || window.webkitAudioContext;
+        pmicCtx = new AC();
+        pmicSampleRate = pmicCtx.sampleRate || 48000;
+        const src = pmicCtx.createMediaStreamSource(pmicStream);
+        pmicProc = pmicCtx.createScriptProcessor(4096, 1, 1);
+        pmicBuffers = [];
+        pmicSessionStart = Date.now();
+        pmicChunkStart = Date.now();
+        pmicChunkStartTs = fmtNowHms();
+        pmicLastVoice = Date.now();
+        pmicHadVoice = false;
+
+        pmicProc.onaudioprocess = (ev) => {
+          if (!phoneMicActive) return;
+          const input = ev.inputBuffer.getChannelData(0);
+          const copy = new Float32Array(input.length);
+          copy.set(input);
+          pmicBuffers.push(copy);
+
+          let sq = 0;
+          for (let i = 0; i < input.length; i += 4) sq += input[i] * input[i];
+          const rms = Math.sqrt(sq / Math.max(1, Math.floor(input.length / 4)));
+          if (rms > 0.012) {
+            pmicHadVoice = true;
+            pmicLastVoice = Date.now();
+          }
+          const pct = Math.min(100, Math.max(4, Math.round(rms * 420)));
+          const v1 = document.getElementById('pmicVuFill');
+          const v2 = document.getElementById('mobVuFill');
+          if (v1) v1.style.width = pct + '%';
+          if (v2) v2.style.width = pct + '%';
+        };
+
+        src.connect(pmicProc);
+        pmicProc.connect(pmicCtx.destination);
+        phoneMicActive = true;
+        updatePhoneMicUI(true, 'Đang thu trực tiếp bằng Micro Điện thoại...');
+        showToast('Đã bật Micro Điện thoại! Đặt máy lên bàn họp.');
+
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+          navigator.wakeLock.request('screen').then(wl => { pmicWakeLock = wl; }).catch(() => {});
+        }
+
+        pmicTimerId = setInterval(() => {
+          if (!phoneMicActive) return;
+          const now = Date.now();
+          const secAll = Math.floor((now - pmicSessionStart) / 1000);
+          const mm = String(Math.floor(secAll / 60)).padStart(2, '0');
+          const ss = String(secAll % 60).padStart(2, '0');
+          const clk = document.getElementById('pmicClock');
+          if (clk) clk.textContent = mm + ':' + ss;
+
+          const chunkSec = (now - pmicChunkStart) / 1000;
+          const silSec = (now - pmicLastVoice) / 1000;
+          if (chunkSec >= 18.0 || (chunkSec >= 8.5 && pmicHadVoice && silSec >= 0.85)) {
+            flushPhoneMicChunk(false);
+          }
+        }, 400);
+      } catch (err) {
+        showToast('Không mở được Micro: ' + (err && err.message ? err.message : 'Hãy cấp quyền Micro'));
+        await stopPhoneMic();
+      }
+    }
+
+    async function togglePhoneMic() {
+      if (phoneMicActive) await stopPhoneMic();
+      else await startPhoneMic();
+    }
+
+    async function uploadMobileAudioFile(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      showToast('Đang gửi file ghi âm lên AI chép lời...');
+      try {
+        const res = await fetch('/api/audio/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': file.type || 'audio/mp4',
+            'X-Device-Name': 'Ghi am Dien thoai',
+            'X-End-Ts': fmtNowHms(),
+            'X-Force': '1'
+          },
+          body: file
+        });
+        const j = await res.json();
+        if (j.ok && j.queued) {
+          showToast('Đã nhận ghi âm! Đang chép lời sang Hội thoại...');
+          setMobileTab('live');
+        } else {
+          showToast(j.error || 'Không xử lý được file ghi âm');
+        }
+      } catch (e) {
+        showToast('Lỗi tải file ghi âm: ' + e.message);
+      } finally {
+        inputEl.value = '';
+      }
+    }
+
+    /* QR Connect Modal & Cloudflare Tunnel */
+    function renderQrModalFromNetwork(net) {
+      networkInfoCache = net;
+      checkPhoneMicSecurityBanner();
+      const tabs = document.getElementById('qrUrlTabs');
+      const urls = (net && net.urls) || [];
+      tabs.innerHTML = '';
+      let initial = urls.find(u => u.recommended) || urls[0];
+      urls.forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'qr-url-tab' + (initial && item.url === initial.url ? ' active' : '');
+        btn.textContent = item.label;
+        btn.onclick = () => {
+          tabs.querySelectorAll('.qr-url-tab').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          selectQrUrl(item.url);
+        };
+        tabs.appendChild(btn);
+      });
+      if (initial) selectQrUrl(initial.url);
+
+      const tInfo = document.getElementById('qrTunnelInfo');
+      const tBtn = document.getElementById('btnTunnelToggle');
+      if (net.tunnel_url) {
+        tInfo.textContent = 'Link 4G đang bật: ' + net.tunnel_url;
+        tBtn.textContent = 'Tắt link 4G';
+      } else if (net.has_cloudflared) {
+        tInfo.textContent = 'Bật Cloudflare Quick Tunnel để dùng qua 4G/5G mọi nơi (HTTPS xanh):';
+        tBtn.textContent = 'Bật link 4G';
+      } else {
+        tInfo.textContent = 'Muốn dùng qua 4G không cần chung Wi-Fi? Cài 1 lệnh: winget install Cloudflare.cloudflared';
+        tBtn.textContent = 'Kiểm tra lại';
+      }
+    }
+
+    async function selectQrUrl(url) {
+      activeQrUrl = url;
+      document.getElementById('qrUrlText').textContent = url;
+      const wrap = document.getElementById('qrSvgWrap');
+      wrap.innerHTML = '<img src="/api/qr?url=' + encodeURIComponent(url) + '" alt="QR Code" />';
+    }
+
+    async function openMobileModal() {
+      closeDrawers();
+      document.getElementById('qrModalBackdrop').classList.add('open');
+      try {
+        const res = await fetch('/api/network');
+        const net = await res.json();
+        renderQrModalFromNetwork(net);
+      } catch (e) {
+        showToast('Không lấy được địa chỉ mạng LAN');
+      }
+    }
+
+    function closeMobileModal() {
+      document.getElementById('qrModalBackdrop').classList.remove('open');
+    }
+
+    function copyQrUrl() {
+      if (!activeQrUrl) return;
+      safeCopyText(activeQrUrl);
+      showToast('Đã copy link mở trên điện thoại!');
+    }
+
+    async function toggleCloudflareTunnel() {
+      const btn = document.getElementById('btnTunnelToggle');
+      if (networkInfoCache && networkInfoCache.tunnel_url) {
+        btn.textContent = 'Đang tắt...';
+        const res = await fetch('/api/tunnel/stop', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+        const j = await res.json();
+        if (j.network) renderQrModalFromNetwork(j.network);
+        showToast('Đã tắt Cloudflare Tunnel');
+        return;
+      }
+      btn.textContent = 'Đang tạo link 4G...';
+      try {
+        const res = await fetch('/api/tunnel/start', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+        const j = await res.json();
+        if (j.network) renderQrModalFromNetwork(j.network);
+        if (j.ok) showToast('Đã tạo link 4G HTTPS thành công!');
+        else showToast(j.error || 'Chưa cài cloudflared trên máy');
+      } catch (e) {
+        showToast('Lỗi bật Tunnel: ' + e.message);
+      }
+    }
+
     async function init() {
+      syncMobileLogos();
+      if ('serviceWorker' in navigator && window.isSecureContext) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+
       // Restore preferred theme immediately
       try {
         const saved = localStorage.getItem('bshieu_oncology_theme');
         if (saved && THEME_NAMES[saved]) setTheme(saved, true);
       } catch (e) {}
+
+      fetch('/api/network').then(r => r.json()).then(net => {
+        networkInfoCache = net;
+        checkPhoneMicSecurityBanner();
+      }).catch(() => checkPhoneMicSecurityBanner());
 
       const res = await fetch('/api/state');
       const st = await res.json();
@@ -2409,15 +3558,29 @@
       es.addEventListener('level', e => {
         const lv = JSON.parse(e.data);
         document.getElementById('vuFill').style.width = Math.max(3, lv.pct) + '%';
+        if (!phoneMicActive) {
+          const mv = document.getElementById('mobVuFill');
+          if (mv) mv.style.width = Math.max(3, lv.pct) + '%';
+        }
+        const mSrc = document.getElementById('mobSourceLbl');
         if (!lv.running) {
           document.getElementById('vuDev').textContent = 'Đang tạm dừng';
+          if (mSrc && !phoneMicActive) mSrc.textContent = 'Tạm dừng';
           return;
         }
         const prefix = lv.mode === 'mic' ? 'Micro: ' : (lv.mode === 'hybrid' ? 'Loa+Mic: ' : 'Loa: ');
         document.getElementById('vuDev').textContent = prefix + (lv.device || 'Tự động');
+        if (mSrc && !phoneMicActive) {
+          mSrc.textContent = lv.mode === 'mic' ? 'Mic Máy' : (lv.mode === 'hybrid' ? 'Loa+Mic' : 'Loa');
+        }
       });
       es.addEventListener('status', e => {
-        document.getElementById('statusLine').textContent = JSON.parse(e.data).status;
+        const msg = JSON.parse(e.data).status;
+        document.getElementById('statusLine').textContent = msg;
+        if (!phoneMicActive) {
+          const ms = document.getElementById('mobMicMiniStat');
+          if (ms) ms.textContent = msg;
+        }
       });
       es.addEventListener('agy_status', e => {
         const a = JSON.parse(e.data);
