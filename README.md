@@ -1,6 +1,6 @@
-# Bs Hiếu - Ung bướu Buôn Ma Thuột
+# Bs Hiếu - Ung bướu Buôn Ma Thuột (v5.2)
 
-Ứng dụng Web App chạy cục bộ (Local-first) hỗ trợ **cả họp trực tuyến (Zoom / Google Meet / Microsoft Teams / YouTube · 0 bot vào phòng) lẫn họp trực tiếp Offline (thu trực tiếp qua micro laptop hoặc micro rời)**, tự động chép lời tiếng Việt theo thời gian thực có tách giọng **`Nam` / `Nữ`**, đồng thời chạy **Live Meeting Radar 3 Tầng** để soi điểm hở logic, bắt mâu thuẫn xuyên suốt buổi họp và gợi ý 4-5 câu hỏi phản biện tức thì.
+Ứng dụng Web App & **Mobile PWA** chạy cục bộ (Local-first) hỗ trợ **cả họp trực tuyến (Zoom / Google Meet / Microsoft Teams / YouTube · 0 bot vào phòng), họp trực tiếp Offline qua micro laptop, và chạy trực tiếp trên điện thoại iPhone / Android (quét mã QR, thu âm bằng micro điện thoại hoặc điều khiển từ xa)**, tự động chép lời tiếng Việt theo thời gian thực có tách giọng **`Nam` / `Nữ`**, đồng thời chạy **Live Meeting Radar 3 Tầng** để soi điểm hở logic, bắt mâu thuẫn xuyên suốt buổi họp và gợi ý 4-5 câu hỏi phản biện tức thì.
 
 > Trợ lý họp cục bộ dành cho công việc ung bướu, mang thương hiệu **Bs Hiếu - Ung bướu Buôn Ma Thuột**. Ứng dụng giữ lại các công cụ ghi nhận và phân tích cuộc họp, đồng thời bổ sung checklist chuẩn bị theo chủ đề ung bướu.
 
@@ -16,6 +16,10 @@
   - **Micro laptop (`mic` · Họp Offline):** Thu trực tiếp từ micro tích hợp trên laptop (như Realtek Microphone Array) hoặc micro rời USB/Bluetooth để xử lý cuộc họp trực tiếp tại phòng họp, tích hợp **Auto-Gain tự khuếch đại giọng ngồi xa** giúp AI nghe rõ cả phòng.
   - **Loa + Micro song song (`hybrid`):** Trộn đồng thời cả tiếng từ loa Zoom và micro tại chỗ vào chung một luồng biên bản (khuyên đeo tai nghe khi bật chế độ này để tránh vọng tiếng).
   - Hỗ trợ nút **Quét lại thiết bị** khi cắm/rút micro giữa chừng mà không cần khởi động lại app.
+- **Chạy mượt như App thật trên Điện thoại (iPhone / Android PWA + Micro Điện thoại):**
+  - Bấm **Mở trên Điện thoại (QR)** ở thanh bên trái trên máy tính để hiện ngay mã QR cho mạng **Wi-Fi / LAN**, **Tailscale / VPN**, hoặc **Cloudflare Tunnel (4G/5G)**.
+  - Tự động chạy song song **HTTPS nội bộ (`:8443`)** kèm chứng chỉ tự ký cục bộ (tự tạo trong `certs/`, không đẩy lên Git) giúp trình duyệt iOS Safari & Android Chrome **mở được Micro trực tiếp trên điện thoại** (`Web Audio 16kHz WAV`, có Wake Lock giữ sáng màn hình khi họp offline).
+  - Giao diện di động chuyên biệt **4 Tab dưới đáy** (`Hội thoại` · `Radar` · `Ký ức` · `Micro & App`), hỗ trợ cài ra màn hình chính (PWA) kèm icon thương hiệu `minhdo`.
 - **Chép lời tiếng Việt chuẩn + Tách giọng `Nam` / `Nữ`:** Hỗ trợ chạy trực tiếp bằng **model nền tảng Antigravity (`agy` CLI · Gemini 4 Hydrogen, không tốn API key ngoài)** hoặc **Gemini API (`GEMINI_API_KEY`)**, có phương án dự phòng Offline (`faster-whisper`).
 - **Live Meeting Radar 3 Tầng (không bị lệch mạch khi họp dài):**
   - **Tầng 1 (80%):** Luồng nói thực tế ~3 phút gần nhất.
@@ -103,8 +107,8 @@ Kết quả trả về JSON báo rõ trạng thái Python, nguồn loa Loopback 
 zoom-radar-studio/
 ├── README.md                  # Tài liệu chính cho học viên & hướng dẫn tổng quan
 ├── AGENTS.md                  # Playbook triển khai chuẩn cho mọi AI Agent thực thi tự động
-├── server.py                  # Backend Python (WASAPI Loopback + Micro Offline + Hybrid, 3-Tier Radar, SSE, agy CLI)
-├── index.html                 # Frontend độc lập 6 giao diện v5.1 (tự chứa, không cần Node build)
+├── server.py                  # Backend Python (HTTP+HTTPS LAN, PWA, QR, Micro ĐT/Laptop, Loopback, 3-Tier Radar)
+├── index.html                 # Frontend độc lập 6 giao diện + Mobile PWA 4 tab v5.2 (không cần Node build)
 ├── requirements.txt           # Danh sách thư viện Python gọn nhẹ
 ├── .env.example               # File cấu hình môi trường mẫu
 ├── .gitignore                 # Bảo vệ tuyệt đối .env, sessions/, knowledge.json, file ghi âm

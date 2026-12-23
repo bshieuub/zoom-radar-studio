@@ -8,7 +8,7 @@ Follow the steps below in exact order. Do not improvise undocumented hacks or sk
 
 ## 0. Hard Safety & Privacy Rules
 
-1. **NEVER commit or push secrets or meeting recordings:** `.env`, `knowledge.json`, `app_settings.json`, and `sessions/` MUST remain ignored by Git (`.gitignore`).
+1. **NEVER commit or push secrets or meeting recordings:** `.env`, `knowledge.json`, `app_settings.json`, `certs/`, and `sessions/` MUST remain ignored by Git (`.gitignore`).
 2. **NEVER hardcode personal paths or client facts into `server.py` or `index.html`:** All meeting-specific facts belong in `knowledge.json` (copied from `knowledge.example.json`), and all session outputs belong in `./sessions/` (or `ZOOM_RADAR_SESSIONS_DIR`).
 3. **Zero Node.js build step required:** `index.html` is a standalone, single-file frontend served directly by `server.py` with `Cache-Control: no-store`.
 
@@ -84,7 +84,7 @@ Confirm JSON returns:
 - `"devices": [...]` (non-empty list of loopback/input devices)
 - `"has_agy": true` OR `"has_gemini_key": true`
 
-Then inform the user to open `http://127.0.0.1:8765` (or launch in standalone app mode via `msedge --app=http://127.0.0.1:8765` / `chrome --app=http://127.0.0.1:8765`).
+Then inform the user to open `http://127.0.0.1:8765` (or launch in standalone app mode via `msedge --app=http://127.0.0.1:8765` / `chrome --app=http://127.0.0.1:8765`), and mention that they can click **Mở trên Điện thoại (QR)** in the sidebar to pair their iPhone/Android via Wi-Fi HTTPS (`https://<LAN_IP>:8443`) for Mobile PWA & Phone Microphone recording.
 
 ---
 

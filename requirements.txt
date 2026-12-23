@@ -1,7 +1,11 @@
 # Core AI SDK (for fast Gemini API mode & Auto-Radar)
 google-genai>=1.0.0
 
-# Windows zero-setup system audio capture (WASAPI Loopback, no virtual cable needed)
+# Mobile companion support (local HTTPS cert for phone microphone + QR code pairing)
+cryptography>=42.0.0
+qrcode>=7.4.0
+
+# Windows zero-setup system audio capture (WASAPI Loopback + Laptop Microphone)
 pyaudiowpatch>=0.2.12.6; sys_platform == "win32"
 
 # macOS / Linux audio capture (pair with BlackHole 2ch on macOS or PulseAudio Monitor on Linux)

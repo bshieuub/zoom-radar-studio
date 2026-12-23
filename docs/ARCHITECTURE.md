@@ -70,4 +70,9 @@ agy --input-format stream-json --output-format stream-json \
 | `/api/analyze` | `POST` | Chạy Tóm tắt toàn buổi (`mode: "all"`) hoặc Hỏi đáp tự do (`mode: "custom"`). |
 | `/api/memory/refresh` | `POST` | Ép nén lại Sổ Ký Ức toàn buổi ngay lập tức. |
 | `/api/memory/resolve` | `POST` | Đánh dấu 1 điểm chưa chốt thành Đã chốt (`{"index": 0}`). |
+| `/manifest.json`, `/sw.js`, `/icon-*.png` | `GET` | Tài nguyên Progressive Web App (PWA) để cài lên màn hình chính iPhone / Android với icon thương hiệu. |
+| `/api/network` | `GET` | Trả về các địa chỉ LAN / Tailscale IPv4, trạng thái HTTPS (`:8443`) và Cloudflare Tunnel để ghép nối điện thoại. |
+| `/api/qr` | `GET` | Trả về mã QR dạng vector `image/svg+xml` cho đường dẫn `url` chỉ định. |
+| `/api/audio/upload` | `POST` | Nhận đoạn âm thanh 16kHz WAV (từ Micro trình duyệt điện thoại) hoặc file ghi âm (`.m4a`/`.webm`/`.ogg`), áp dụng Auto-Gain và đẩy vào hàng đợi chép lời + Radar realtime. |
+| `/api/tunnel/start`, `/api/tunnel/stop` | `POST` | Bật/tắt Cloudflare Quick Tunnel (`cloudflared`) tùy chọn để truy cập HTTPS qua 4G/5G ngoài mạng LAN. |
 | `/api/export` | `GET` | Tải biên bản toàn buổi dạng file `.md`. |

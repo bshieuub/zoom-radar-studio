@@ -4,6 +4,7 @@
 !.env.example
 app_settings.json
 knowledge.json
+certs/
 
 # Live meeting recordings, transcripts, and rolling memory (NEVER commit!)
 sessions/
